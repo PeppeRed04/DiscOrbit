@@ -964,16 +964,24 @@ def env_b_extract_translate(req: func.HttpRequest) -> func.HttpResponse:
         if mode == "summary":
             endpoint = (os.environ.get("AZURE_OPENAI_ENDPOINT") or "").strip().rstrip("/")
             if endpoint:
-                extracted = _extract_and_translate_with_openai(
-                    raw_text or f"{artist_orig} - {title_orig}",
-                    artist_hint=artist_orig,
-                    title_hint=title_orig,
-                )
-                return _json_resp({
-                    "mode": "summary",
-                    "summary_it": extracted.get("summary_it") or "",
-                    "extraction": extracted,
-                }, status_code=200)
+                try:
+                    extracted = _extract_and_translate_with_openai(
+                        raw_text or f"{artist_orig} - {title_orig}",
+                        artist_hint=artist_orig,
+                        title_hint=title_orig,
+                    )
+                    if not isinstance(extracted, dict):
+                        raise ValueError("Risposta OpenAI non è un oggetto JSON.")
+                    summary_ai = (extracted.get("summary_it") or extracted.get("liner_notes_it") or "").strip()
+                    if summary_ai:
+                        return _json_resp({
+                            "mode": "summary",
+                            "summary_it": summary_ai,
+                            "extraction": extracted,
+                        }, status_code=200)
+                    logging.warning("Summary AI: summary_it vuoto, uso fallback.")
+                except Exception:
+                    logging.exception("Summary AI non disponibile, uso fallback.")
 
             summary_it = _build_album_summary_fallback(artist_orig, title_orig, raw_text, tracks_orig)
             return _json_resp({
