@@ -365,7 +365,7 @@ export default function App() {
     cand: { id?: string; title?: string; artist?: string; year?: string | number; barcode?: string | null },
     listType: "collection" | "wishlist"
   ) => {
-    const dup = findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems);
+    const dup = findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === listType));
     if (dup) {
       const where = dup.entry.listType === "wishlist" ? "wishlist" : "raccolta";
       const msg = `"${cand.title || "Album"}" è già presente in ${where}: duplicato bloccato.`;
@@ -406,7 +406,7 @@ export default function App() {
   };
 
   const handleQuickAddAlbum = async (album: AlbumItem, listType: "collection" | "wishlist") => {
-    const dup = findDuplicateEntry({ title: album.title, artist: album.artist, barcode: album.barcode, id: album.id }, collectionItems);
+    const dup = findDuplicateEntry({ title: album.title, artist: album.artist, barcode: album.barcode, id: album.id }, collectionItems.filter((it) => it.listType === listType));
     if (dup) {
       const where = dup.entry.listType === "wishlist" ? "wishlist" : "raccolta";
       const msg = `"${album.title}" è già presente in ${where}: duplicato bloccato.`;
@@ -1104,7 +1104,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                         onClick={(e) => { e.stopPropagation(); void selectCandidateAndSearch(cand); }}
                       >
                         Apri scheda album
-                      </button> {(() => { const dup = findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems); const inCol = dup?.entry.listType === "collection"; const inWish = dup?.entry.listType === "wishlist"; const blocked = Boolean(dup); const kCol = `${cand.id || cand.title || "album"}:collection`; const kWish = `${cand.id || cand.title || "album"}:wishlist`; const stCol = quickAddFeedback[kCol] || "idle"; const stWish = quickAddFeedback[kWish] || "idle"; return (<span style={{ display: "inline-flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}><button type="button" disabled={blocked || stCol === "saving"} aria-pressed={inCol || stCol === "saved"} onClick={(e) => { e.stopPropagation(); if (!blocked) void handleQuickAddCandidate(cand, "collection"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600, cursor: blocked ? "not-allowed" : "pointer", opacity: blocked ? 0.72 : 1, border: (inCol || stCol === "saved") ? "2px solid #4ade80" : "1px solid rgba(74,222,128,0.65)", background: (inCol || stCol === "saved") ? "#166534" : "rgba(21,128,61,0.35)", color: "#f0fdf4" }}>{inCol ? "Già in raccolta" : inWish ? "In wishlist" : stCol === "saving" ? "Salvataggio..." : stCol === "saved" ? "In raccolta ✓" : "Aggiungi a raccolta"}</button><button type="button" disabled={blocked || stWish === "saving"} aria-pressed={inWish || stWish === "saved"} onClick={(e) => { e.stopPropagation(); if (!blocked) void handleQuickAddCandidate(cand, "wishlist"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600, cursor: blocked ? "not-allowed" : "pointer", opacity: blocked ? 0.72 : 1, border: (inWish || stWish === "saved") ? "2px solid #fbbf24" : "1px solid rgba(251,191,36,0.65)", background: (inWish || stWish === "saved") ? "#92400e" : "rgba(180,83,9,0.35)", color: "#fffbeb" }}>{inWish ? "Già in wishlist" : inCol ? "Già in raccolta" : stWish === "saving" ? "Salvataggio..." : stWish === "saved" ? "In wishlist ✓" : "Aggiungi a wishlist"}</button></span>); })()}
+                      </button> {(() => { const inCol = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "collection"))); const inWish = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "wishlist"))); const kCol = `${cand.id || cand.title || "album"}:collection`; const kWish = `${cand.id || cand.title || "album"}:wishlist`; const stCol = quickAddFeedback[kCol] || "idle"; const stWish = quickAddFeedback[kWish] || "idle"; return (<span style={{ display: "inline-flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}><button type="button" disabled={inCol || stCol === "saving"} aria-pressed={inCol || stCol === "saved"} onClick={(e) => { e.stopPropagation(); if (!inCol) void handleQuickAddCandidate(cand, "collection"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inCol || stCol === "saved") ? "2px solid #4ade80" : "1px solid rgba(74,222,128,0.65)", background: (inCol || stCol === "saved") ? "#166534" : "rgba(21,128,61,0.35)", color: "#f0fdf4" }}>{inCol ? "Già in raccolta" : stCol === "saving" ? "Salvataggio..." : stCol === "saved" ? "In raccolta ✓" : "Aggiungi a raccolta"}</button><button type="button" disabled={inWish || stWish === "saving"} aria-pressed={inWish || stWish === "saved"} onClick={(e) => { e.stopPropagation(); if (!inWish) void handleQuickAddCandidate(cand, "wishlist"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inWish || stWish === "saved") ? "2px solid #fbbf24" : "1px solid rgba(251,191,36,0.65)", background: (inWish || stWish === "saved") ? "#92400e" : "rgba(180,83,9,0.35)", color: "#fffbeb" }}>{inWish ? "Già in wishlist" : stWish === "saving" ? "Salvataggio..." : stWish === "saved" ? "In wishlist ✓" : "Aggiungi a wishlist"}</button></span>); })()}
                     </div>
                   </div>
                 </li>
@@ -1196,18 +1196,17 @@ const handleExtract = async (mode: "translate" | "summary") => {
                       <div className="actions">
                         <button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setExpandedTracksId(isOpen ? null : item.id); }}>{isOpen ? "Nascondi brani" : "Visualizza brani"}</button>
                         <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button>{(() => {
-  const dup = findDuplicateEntry({ title: item.title, artist: item.artist, barcode: item.barcode, id: item.id }, collectionItems);
-  const inCollection = dup?.entry.listType === "collection";
-  const inWishlist = dup?.entry.listType === "wishlist";
-  const blockCollection = inCollection || inWishlist;
-  const blockWishlist = inCollection || inWishlist;
+  const inCollection = Boolean(findDuplicateEntry({ title: item.title, artist: item.artist, barcode: item.barcode, id: item.id }, collectionItems.filter((it) => it.listType === "collection")));
+  const inWishlist = Boolean(findDuplicateEntry({ title: item.title, artist: item.artist, barcode: item.barcode, id: item.id }, collectionItems.filter((it) => it.listType === "wishlist")));
+  const blockCollection = inCollection;
+  const blockWishlist = inWishlist;
   return (
     <>
       <button type="button" className="btn-secondary" disabled={blockCollection} aria-disabled={blockCollection} onClick={(e) => { e.stopPropagation(); if (!blockCollection) handleQuickAddAlbum(item, "collection"); }}>
-        {inCollection ? "Già in raccolta" : inWishlist ? "In wishlist" : "Aggiungi a raccolta"}
+        {inCollection ? "Già in raccolta" : "Aggiungi a raccolta"}
       </button>
       <button type="button" className="btn-secondary" disabled={blockWishlist} aria-disabled={blockWishlist} onClick={(e) => { e.stopPropagation(); if (!blockWishlist) handleQuickAddAlbum(item, "wishlist"); }}>
-        {inWishlist ? "Già in wishlist" : inCollection ? "Già in raccolta" : "Aggiungi a wishlist"}
+        {inWishlist ? "Già in wishlist" : "Aggiungi a wishlist"}
       </button>
     </>
   );
