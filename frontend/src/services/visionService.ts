@@ -212,3 +212,40 @@ export function resolveLookupParamsFromVision(
 
   return null;
 }
+
+export interface VisionLookupFlowResult {
+  merged: MergedVisionMetadata;
+  resolvedParams: LookupParams | null;
+  usedFallbackTitleArtist: boolean;
+}
+
+export async function extractAndResolveVisionBlobs(
+  blobNames: string[],
+  options: { container?: string; includeTracks?: boolean; signal?: AbortSignal } = {}
+): Promise<VisionLookupFlowResult> {
+  const container = options.container ?? "covers";
+  const cleaned = blobNames.map((b) => b.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    throw new Error("Nessun blobName fornito per l'estrazione Vision.");
+  }
+
+  const extractions: VisionExtractionResult[] = [];
+  for (const blobName of cleaned) {
+    const res = await extractVisionFromBlob({
+      container,
+      blobName,
+      includeTracks: options.includeTracks ?? false,
+      signal: options.signal,
+    });
+    extractions.push(res);
+  }
+
+  const merged = mergeVisionExtractions(extractions);
+  const resolvedParams = resolveLookupParamsFromVision(merged);
+
+  return {
+    merged,
+    resolvedParams,
+    usedFallbackTitleArtist: false,
+  };
+}
