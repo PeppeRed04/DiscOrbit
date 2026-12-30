@@ -632,72 +632,169 @@ from urllib.parse import urlparse
 from azure.ai.formrecognizer import DocumentAnalysisClient
 
 
+def _write_ocr_debug_error(msg_id: str, err_text: str) -> None:
+    import sys
+    out_c = os.getenv("OCR_RESULTS_CONTAINER_NAME", "ocr-results")
+    blob_name = f"_debug_errors/{msg_id}.txt"
+    data = err_text.encode("utf-8")
+    try:
+        cred = DefaultAzureCredential()
+        svc = BlobServiceClient(
+            account_url=f"https://{STORAGE_ACCOUNT_NAME}.blob.core.windows.net",
+            credential=cred,
+        )
+        svc.get_blob_client(container=out_c, blob=blob_name).upload_blob(
+            data,
+            overwrite=True,
+            content_settings=ContentSettings(content_type="text/plain; charset=utf-8"),
+        )
+        return
+    except Exception as dbg_exc:
+        print(f"[OCR_DEBUG_ERR] AAD upload fallito: {dbg_exc}", file=sys.stderr, flush=True)
+        logging.error("Debug error upload fallito: %s", dbg_exc)
+    for env_name in ("DEPLOYMENT_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_CONNECTION_STRING"):
+        conn = os.getenv(env_name)
+        if conn:
+            try:
+                svc = BlobServiceClient.from_connection_string(conn)
+                svc.get_blob_client(container=out_c, blob=blob_name).upload_blob(
+                    data,
+                    overwrite=True,
+                    content_settings=ContentSettings(content_type="text/plain; charset=utf-8"),
+                )
+                return
+            except Exception as cs_exc:
+                print(f"[OCR_DEBUG_ERR] {env_name} upload fallito: {cs_exc}", file=sys.stderr, flush=True)
+
 @app.queue_trigger(
     arg_name="msg",
     queue_name="ocr-queue",
     connection="DiscorbitStorage",
 )
 def process_cover_ocr(msg: func.QueueMessage) -> None:
-    """Legge l'evento Event Grid dalla coda, esegue OCR via Document Intelligence e salva il risultato JSON."""
-    raw_body = msg.get_body().decode("utf-8")
-    logging.info("Messaggio ricevuto su ocr-queue: %s", raw_body)
-
-    event_data = json.loads(raw_body)
-    if isinstance(event_data, list):
-        event_data = event_data[0]
-
-    blob_url = (event_data.get("data") or {}).get("url")
-    if not blob_url:
-        logging.warning("Evento privo di data.url, ignorato.")
-        return
-
-    parsed = urlparse(blob_url)
-    path_parts = parsed.path.lstrip("/").split("/", 1)
-    if len(path_parts) != 2:
-        logging.warning("Path blob non valido: %s", parsed.path)
-        return
-
-    container_name, blob_name = path_parts
-    credential = DefaultAzureCredential()
-    blob_service = BlobServiceClient(
-        account_url=f"https://{STORAGE_ACCOUNT_NAME}.blob.core.windows.net",
-        credential=credential,
-    )
-    out_container = os.getenv("OCR_RESULTS_CONTAINER_NAME", "ocr-results")
-
+    """OCR con Document Intelligence + estrazione strutturata artista/titolo con Azure OpenAI."""
+    import traceback
     try:
-        image_bytes = (
-            blob_service.get_blob_client(container=container_name, blob=blob_name)
-            .download_blob()
-            .readall()
+        raw_body = msg.get_body().decode("utf-8")
+        logging.info("Messaggio ricevuto su ocr-queue: %s", raw_body)
+        event_data = json.loads(raw_body)
+        if isinstance(event_data, list):
+            event_data = event_data[0]
+        container_name = event_data.get("container")
+        blob_name = event_data.get("blobName") or event_data.get("blob_name")
+        if not (container_name and blob_name):
+            blob_url = (event_data.get("data") or {}).get("url")
+            if not blob_url:
+                logging.warning("Evento privo di container/blobName e data.url, ignorato.")
+                return
+            parsed = urlparse(blob_url)
+            parts = parsed.path.lstrip("/").split("/", 1)
+            if len(parts) != 2:
+                logging.warning("Path blob non valido: %s", parsed.path)
+                return
+            container_name, blob_name = parts
+        credential = DefaultAzureCredential()
+        blob_service = BlobServiceClient(
+            account_url=f"https://{STORAGE_ACCOUNT_NAME}.blob.core.windows.net",
+            credential=credential,
         )
-        doc_endpoint = os.environ["DOC_INTEL_ENDPOINT"]
-        doc_client = DocumentAnalysisClient(endpoint=doc_endpoint, credential=credential)
-        poller = doc_client.begin_analyze_document("prebuilt-read", document=image_bytes)
-        result = poller.result()
+        out_container = os.getenv("OCR_RESULTS_CONTAINER_NAME", "ocr-results")
+        try:
+            image_bytes = blob_service.get_blob_client(container=container_name, blob=blob_name).download_blob().readall()
+            doc_client = DocumentAnalysisClient(endpoint=os.environ["DOC_INTEL_ENDPOINT"], credential=credential)
+            result = doc_client.begin_analyze_document("prebuilt-read", document=image_bytes).result()
+            lines = [line.content for page in result.pages for line in page.lines]
+            full_text = result.content or ""
+            metadata = None
+            ai_status = "skipped"
+            oai_endpoint = (os.getenv("AZURE_OPENAI_ENDPOINT") or "").strip()
+            oai_deployment = (os.getenv("AZURE_OPENAI_DEPLOYMENT") or "").strip()
+            oai_api_version = (os.getenv("AZURE_OPENAI_API_VERSION") or "2024-12-01-preview").strip()
+            if oai_endpoint and oai_deployment:
+                try:
+                    import base64
+                    from openai import AzureOpenAI
+                    token = credential.get_token("https://cognitiveservices.azure.com/.default").token
+                    client = AzureOpenAI(azure_endpoint=oai_endpoint, api_version=oai_api_version, azure_ad_token=token)
+                    ext = blob_name.lower().rsplit(".", 1)[-1] if "." in blob_name else "jpeg"
+                    mime = "image/png" if ext == "png" else ("image/webp" if ext == "webp" else "image/jpeg")
+                    b64_img = base64.b64encode(image_bytes).decode("ascii")
+                    resp = client.chat.completions.create(
+                        model=oai_deployment,
+                        response_format={"type": "json_object"},
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": (
+                                    "Sei un parser di copertine musicali. Distingui rigorosamente tra ARTISTA/AUTORE (chi suona o canta) "
+                                    "e TITOLO dell'album. Non mettere produttori, mixer, etichette o codici in authors. "
+                                    "Rispondi SOLO con JSON: {\"title\": string, \"artist\": string, \"authors\": [string], "
+                                    "\"publisher\": string, \"year\": string, \"barcode\": string}."
+                                ),
+                            },
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": f"Testo OCR:\n{full_text[:4000]}"},
+                                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64_img}"}},
+                                ],
+                            },
+                        ],
+                    )
+                    parsed_meta = json.loads(resp.choices[0].message.content or "{}")
+                    raw_authors = parsed_meta.get("authors")
+                    if isinstance(raw_authors, list):
+                        authors = [str(a).strip() for a in raw_authors if str(a).strip()]
+                    elif isinstance(raw_authors, str):
+                        authors = [a.strip() for a in raw_authors.split(",") if a.strip()]
+                    else:
+                        authors = []
+                    artist = str(parsed_meta.get("artist") or (authors[0] if authors else "")).strip()
+                    if artist and artist not in authors:
+                        authors.insert(0, artist)
+                    metadata = {
+                        "title": str(parsed_meta.get("title") or "").strip(),
+                        "artist": artist,
+                        "authors": authors,
+                        "publisher": str(parsed_meta.get("publisher") or "").strip(),
+                        "year": str(parsed_meta.get("year") or "").strip(),
+                        "barcode": "".join(ch for ch in str(parsed_meta.get("barcode") or "") if ch.isdigit()),
+                    }
+                    ai_status = "succeeded"
+                except Exception as ai_exc:
+                    logging.warning("Parsing AI fallito: %s", ai_exc)
+                    ai_status = "fallback"
+            payload = {
+                "status": "succeeded",
+                "ai_status": ai_status,
+                "source_blob": f"{container_name}/{blob_name}",
+                "full_text": full_text,
+                "lines": lines,
+                "line_count": len(lines),
+                "metadata": metadata,
+            }
+            blob_service.get_blob_client(container=out_container, blob=f"{blob_name}.json").upload_blob(
+                json.dumps(payload, ensure_ascii=False, indent=2),
+                overwrite=True,
+                content_settings=ContentSettings(content_type="application/json"),
+            )
+        except Exception as exc:
+            logging.exception("Errore durante OCR per %s/%s", container_name, blob_name)
+            err_payload = {"status": "error", "source_blob": f"{container_name}/{blob_name}", "error": repr(exc)}
+            blob_service.get_blob_client(container=out_container, blob=f"{blob_name}.error.json").upload_blob(
+                json.dumps(err_payload, ensure_ascii=False, indent=2),
+                overwrite=True,
+                content_settings=ContentSettings(content_type="application/json"),
+            )
+    except Exception:
+        import sys, time
+        tb = traceback.format_exc()
+        msg_id = getattr(msg, 'id', None) or f"run-{int(time.time())}"
+        print(f"[OCR_CRASH] id={msg_id}\n{tb}", file=sys.stderr, flush=True)
+        logging.error("process_cover_ocr crash:\n%s", tb)
+        _write_ocr_debug_error(msg_id, tb)
+        raise
 
-        lines = [line.content for page in result.pages for line in page.lines]
-        ocr_payload = {
-            "status": "succeeded",
-            "source_blob": f"{container_name}/{blob_name}",
-            "full_text": result.content,
-            "lines": lines,
-            "line_count": len(lines),
-        }
-        blob_service.get_blob_client(container=out_container, blob=f"{blob_name}.json").upload_blob(
-            json.dumps(ocr_payload, ensure_ascii=False, indent=2),
-            overwrite=True,
-            content_settings=ContentSettings(content_type="application/json"),
-        )
-        logging.info("OCR completato e salvato in %s/%s.json", out_container, blob_name)
-    except Exception as exc:
-        logging.exception("Errore durante OCR per %s/%s", container_name, blob_name)
-        err_payload = {"status": "error", "source_blob": f"{container_name}/{blob_name}", "error": repr(exc)}
-        blob_service.get_blob_client(container=out_container, blob=f"{blob_name}.error.json").upload_blob(
-            json.dumps(err_payload, ensure_ascii=False, indent=2),
-            overwrite=True,
-            content_settings=ContentSettings(content_type="application/json"),
-        )
 
 import uuid
 
@@ -1178,3 +1275,69 @@ def get_cover_blob(req: func.HttpRequest) -> func.HttpResponse:
     except Exception as exc:
         logging.warning("Errore lettura copertina %s: %s", raw_path, exc)
         return func.HttpResponse("Copertina non trovata.", status_code=404)
+
+
+@app.route(route="vision/extract", methods=["POST"])
+def vision_extract_cover(req: func.HttpRequest) -> func.HttpResponse:
+    """Endpoint HTTP isolato per testare Vision + JSON Schema su copertina/barcode/tracklist."""
+    try:
+        body = req.get_json()
+    except Exception:
+        return func.HttpResponse(
+            json.dumps({"error": "Body JSON non valido"}),
+            status_code=400,
+            mimetype="application/json",
+        )
+
+    container = body.get("container") or "covers"
+    blob_name = body.get("blobName") or body.get("blob_name")
+    include_tracks = bool(body.get("include_tracks", True))
+    if not blob_name:
+        return func.HttpResponse(
+            json.dumps({"error": "Campo blobName obbligatorio"}),
+            status_code=400,
+            mimetype="application/json",
+        )
+
+    try:
+        storage_acc = os.getenv("STORAGE_ACCOUNT_NAME", "stdiscorbita")
+        try:
+            cred = DefaultAzureCredential()
+            svc = BlobServiceClient(
+                account_url=f"https://{storage_acc}.blob.core.windows.net",
+                credential=cred,
+            )
+            img_bytes = svc.get_blob_client(container=container, blob=blob_name).download_blob().readall()
+        except Exception:
+            conn = os.getenv("DEPLOYMENT_STORAGE_CONNECTION_STRING") or os.getenv("AZURE_STORAGE_CONNECTION_STRING")
+            if not conn:
+                raise
+            svc = BlobServiceClient.from_connection_string(conn)
+            img_bytes = svc.get_blob_client(container=container, blob=blob_name).download_blob().readall()
+
+        lower = blob_name.lower()
+        if lower.endswith(".png"):
+            mime = "image/png"
+        elif lower.endswith(".webp"):
+            mime = "image/webp"
+        else:
+            mime = "image/jpeg"
+
+        from cover_vision_extractor import extract_cover_metadata_from_bytes
+        result = extract_cover_metadata_from_bytes(
+            image_bytes=img_bytes,
+            mime_type=mime,
+            include_tracks=include_tracks,
+        )
+        return func.HttpResponse(
+            json.dumps({"container": container, "blobName": blob_name, "result": result}, ensure_ascii=False),
+            status_code=200,
+            mimetype="application/json",
+        )
+    except Exception as exc:
+        import traceback
+        return func.HttpResponse(
+            json.dumps({"error": str(exc), "trace": traceback.format_exc()[-1500:]}, ensure_ascii=False),
+            status_code=500,
+            mimetype="application/json",
+        )
