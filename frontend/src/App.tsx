@@ -51,11 +51,32 @@ type TasteInsight = {
   score: number;
   tier: "alta" | "media" | "bassa";
   reasons: string[];
+  topGenre: string | null;
 };
 
 type DuplicateMatch = {
   entry: CollectionEntry;
   reason: "barcode" | "id" | "title-artist";
+};
+
+type GenreShare = {
+  genre: string;
+  count: number;
+  percent: number;
+};
+
+const ARTIST_GENRE_HINTS: Record<string, string> = {
+  radiohead: "Rock",
+  "pink floyd": "Rock",
+  beatles: "Rock",
+  "led zeppelin": "Rock",
+  nirvana: "Rock",
+  "marvin gaye": "Soul",
+  "otis redding": "Soul",
+  "aretha franklin": "Soul",
+  "stevie wonder": "Soul",
+  "miles davis": "Jazz",
+  "daft punk": "Electronic",
 };
 
 function normalizeToken(value?: string | null): string {
@@ -65,6 +86,45 @@ function normalizeToken(value?: string | null): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+function extractGenres(entry: Record<string, unknown>): string[] {
+  const rawGenres = entry.genres;
+  if (Array.isArray(rawGenres)) {
+    const cleaned = rawGenres.map((g) => String(g).trim()).filter(Boolean);
+    if (cleaned.length) return cleaned;
+  }
+  const artistKey = normalizeToken(String(entry.artist ?? ""));
+  for (const [k, genre] of Object.entries(ARTIST_GENRE_HINTS)) {
+    if (artistKey.includes(k)) return [genre];
+  }
+  const fmt = normalizeToken(String(entry.format ?? ""));
+  if (fmt.includes("vinile") || fmt.includes("vinyl")) return ["Rock"];
+  return ["Altro"];
+}
+
+function computeGenreBreakdown(items: CollectionEntry[]): GenreShare[] {
+  if (!items.length) return [];
+  const counts = new Map<string, number>();
+  let totalWeight = 0;
+
+  for (const it of items) {
+    const weight = it.listType === "collection" ? 2 : 1;
+    const genres = extractGenres(it as unknown as Record<string, unknown>);
+    const sharePerGenre = weight / genres.length;
+    for (const g of genres) {
+      counts.set(g, (counts.get(g) ?? 0) + sharePerGenre);
+      totalWeight += sharePerGenre;
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([genre, w]) => ({
+      genre,
+      count: Math.round(w),
+      percent: totalWeight > 0 ? Math.round((w / totalWeight) * 100) : 0,
+    }))
+    .sort((a, b) => b.percent - a.percent || b.count - a.count);
 }
 
 function findDuplicateEntry(
@@ -92,71 +152,40 @@ function findDuplicateEntry(
   return null;
 }
 
-function buildTasteProfile(items: CollectionEntry[]) {
-  const artists = new Map<string, number>();
-  const formats = new Map<string, number>();
-  const countries = new Map<string, number>();
-  const decades = new Map<string, number>();
-
-  for (const it of items) {
-    const weight = it.listType === "collection" ? 2 : 1;
-    const a = normalizeToken(it.artist);
-    if (a) artists.set(a, (artists.get(a) ?? 0) + weight);
-
-    const anyIt = it as unknown as Record<string, unknown>;
-    const rawFmt = normalizeToken(String(anyIt.format ?? ""));
-    if (rawFmt) formats.set(rawFmt, (formats.get(rawFmt) ?? 0) + weight);
-
-    const c = normalizeToken(String(anyIt.country ?? ""));
-    if (c) countries.set(c, (countries.get(c) ?? 0) + weight);
-
-    const yr = Number(it.year);
-    if (!Number.isNaN(yr) && yr > 1900) {
-      const dec = `${Math.floor(yr / 10) * 10}s`;
-      decades.set(dec, (decades.get(dec) ?? 0) + weight);
-    }
-  }
-  return { artists, formats, countries, decades };
-}
-
 function scoreEditionTaste(
-  candidate: { title?: string; artist?: string; year?: string | number; format?: string; country?: string },
+  candidate: { title?: string; artist?: string; year?: string | number; format?: string; country?: string; genres?: string[] },
   items: CollectionEntry[]
-): TasteInsight {
-  if (!items.length) {
-    return { score: 50, tier: "media", reasons: ["Profilo iniziale: salva dischi per affinare i gusti"] };
-  }
-  const profile = buildTasteProfile(items);
-  let score = 35;
-  const reasons: string[] = [];
+): TasteInsight | null {
+  if (!items.length) return null;
 
-  const a = normalizeToken(candidate.artist);
-  if (a && (profile.artists.get(a) ?? 0) > 0) {
-    score += 30;
-    reasons.push("Artista già presente nei tuoi gusti");
+  const breakdown = computeGenreBreakdown(items);
+  const candGenres = extractGenres(candidate as unknown as Record<string, unknown>).map((g) => g.toLowerCase());
+  const topGenre = breakdown[0]?.genre ?? null;
+
+  let genrePct = 0;
+  for (const g of candGenres) {
+    const found = breakdown.find((b) => b.genre.toLowerCase() === g);
+    if (found) genrePct = Math.max(genrePct, found.percent);
   }
-  const fmt = normalizeToken(candidate.format);
-  if (fmt && (profile.formats.get(fmt) ?? 0) > 0) {
-    score += 15;
-    reasons.push(`Formato affine (${candidate.format})`);
+
+  const artistNorm = normalizeToken(candidate.artist);
+  const sameArtistCount = items.filter((it) => normalizeToken(it.artist) === artistNorm).length;
+
+  let score = genrePct;
+  const reasons: string[] = [];
+  if (genrePct > 0) reasons.push(`${genrePct}% affinità genere (${candGenres[0]})`);
+  if (sameArtistCount > 0) {
+    score = Math.min(100, score + 20);
+    reasons.push(`Artista già presente (${sameArtistCount})`);
   }
-  const c = normalizeToken(candidate.country);
-  if (c && (profile.countries.get(c) ?? 0) > 0) {
-    score += 10;
-    reasons.push(`Paese/stampa ricorrente (${candidate.country})`);
+  if (!reasons.length) {
+    score = 15;
+    reasons.push("Fuori dai generi principali salvati");
   }
-  const yr = Number(candidate.year);
-  if (!Number.isNaN(yr) && yr > 1900) {
-    const dec = `${Math.floor(yr / 10) * 10}s`;
-    if ((profile.decades.get(dec) ?? 0) > 0) {
-      score += 10;
-      reasons.push(`Decade preferita (${dec})`);
-    }
-  }
-  const clamped = Math.max(0, Math.min(100, score));
-  const tier: TasteInsight["tier"] = clamped >= 70 ? "alta" : clamped >= 45 ? "media" : "bassa";
-  if (!reasons.length) reasons.push("Nuova esplorazione rispetto alla tua raccolta");
-  return { score: clamped, tier, reasons };
+
+  const clamped = Math.max(1, Math.min(100, score));
+  const tier: TasteInsight["tier"] = clamped >= 70 ? "alta" : clamped >= 40 ? "media" : "bassa";
+  return { score: clamped, tier, reasons, topGenre };
 }
 
 function smartCompareEditions(left: CollectionEntry, right: CollectionEntry) {
@@ -175,19 +204,31 @@ function smartCompareEditions(left: CollectionEntry, right: CollectionEntry) {
   const leftLabel = String(lAny.label ?? "n/d");
   const rightLabel = String(rAny.label ?? "n/d");
 
-  let leftScore = (left.listType === "collection" ? 2 : 1) + (leftYear > 0 ? 1 : 0) + (leftFmt !== "n/d" ? 1 : 0);
-  let rightScore = (right.listType === "collection" ? 2 : 1) + (rightYear > 0 ? 1 : 0) + (rightFmt !== "n/d" ? 1 : 0);
-  if (leftYear && rightYear && leftYear < rightYear) leftScore += 1;
-  if (leftYear && rightYear && rightYear < leftYear) rightScore += 1;
+  const completeness = (e: CollectionEntry, fmt: string, country: string, label: string, yr: number) =>
+    (e.listType === "collection" ? 2 : 1) +
+    (yr > 0 ? 1 : 0) +
+    (e.barcode ? 1 : 0) +
+    (fmt !== "n/d" ? 1 : 0) +
+    (country !== "n/d" ? 1 : 0) +
+    (label !== "n/d" ? 1 : 0);
+
+  let leftScore = completeness(left, leftFmt, leftCountry, leftLabel, leftYear);
+  let rightScore = completeness(right, rightFmt, rightCountry, rightLabel, rightYear);
+  if (leftYear && rightYear && leftYear < rightYear) leftScore += 2;
+  if (leftYear && rightYear && rightYear < leftYear) rightScore += 2;
+
+  const winner: "left" | "right" | "tie" =
+    leftScore === rightScore ? "tie" : leftScore > rightScore ? "left" : "right";
 
   const verdict =
-    leftScore === rightScore
-      ? "Edizioni equivalenti: valuta stato fisico, matrice o prezzo."
-      : leftScore > rightScore
-      ? `Consigliata: ${left.title} (${left.year || "n/d"}) — priorità raccolta / completezza dati.`
-      : `Consigliata: ${right.title} (${right.year || "n/d"}) — priorità raccolta / completezza dati.`;
+    winner === "tie"
+      ? "Edizioni alla pari sui metadati: confronta stato fisico e prezzo."
+      : winner === "left"
+      ? `Meglio Edizione A (${left.year || "n/d"}) per completezza/priorità.`
+      : `Meglio Edizione B (${right.year || "n/d"}) per completezza/priorità.`;
 
   const sameYear = Boolean(leftYear && rightYear && leftYear === rightYear);
+
   return {
     ...base,
     sameYear,
@@ -199,6 +240,7 @@ function smartCompareEditions(left: CollectionEntry, right: CollectionEntry) {
     rightCountry,
     leftLabel,
     rightLabel,
+    winner,
     verdict,
   };
 }
@@ -310,6 +352,7 @@ export default function App() {
   const [collectionItems, setCollectionItems] = useState<CollectionEntry[]>([]);
   const [collectionFilter, setCollectionFilter] = useState<"all" | "collection" | "wishlist">("all"); void setCollectionFilter;
   const [sameAlbumOnly, setSameAlbumOnly] = useState(false);
+  const [hideEqualDiffs, setHideEqualDiffs] = useState(false);
   const [quickAddFeedback, setQuickAddFeedback] = useState<Record<string, "idle" | "saving" | "saved">>({});
   const [searchToast, setSearchToast] = useState<string>("");
 
@@ -1101,14 +1144,33 @@ const handleExtract = async (mode: "translate" | "summary") => {
 
         <ul className="album-list">
               {results.map((item) => {
-                {(() => { const dup = findDuplicateEntry({ title: item.title, artist: item.artist, barcode: (item as { barcode?: string | null }).barcode, id: item.id }, collectionItems); const taste = scoreEditionTaste({ title: item.title, artist: item.artist, year: item.year, format: (item as { format?: string }).format, country: (item as { country?: string }).country }, collectionItems); return (<div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginBottom: "0.4rem" }}>{dup && <span className="badge">Già in {dup.entry.listType === "wishlist" ? "wishlist" : "raccolta"}</span>}<span className="badge" title={taste.reasons.join(" · ")}>Gusti {taste.score}%</span></div>); })()}
-                const isSelected = selectedId === item.id, isOpen = expandedTracksId === item.id;
+                const isSelected = selectedId === item.id;
+                const isOpen = expandedTracksId === item.id;
                 return (
                   <li key={item.id} className={isSelected ? "album-card selected" : "album-card"} onClick={() => setSelectedId(item.id)}>
                     <div className="cover-box" aria-hidden="true">{item.coverUrl ? <img src={item.coverUrl} alt="" /> : <span>{item.title}</span>}</div>
                     <div>
                       <h2 style={{ margin: 0, fontSize: "1.2rem" }}>{item.title}</h2>
                       <div className="album-meta">{item.artist}{item.year ? ` · ${item.year}` : ""}{item.barcode ? ` · Barcode: ${item.barcode}` : ""}</div>
+                {(() => {
+                  const dup = findDuplicateEntry({ title: item.title, artist: item.artist, barcode: (item as { barcode?: string | null }).barcode, id: item.id }, collectionItems);
+                  const taste = scoreEditionTaste({ title: item.title, artist: item.artist, year: item.year, format: (item as { format?: string }).format, country: (item as { country?: string }).country, genres: (item as { genres?: string[] }).genres }, collectionItems);
+                  if (!dup && !taste) return null;
+                  return (
+                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                      {dup && (
+                        <span className="badge">
+                          Già presente in {dup.entry.listType === "wishlist" ? "wishlist" : "raccolta"}
+                        </span>
+                      )}
+                      {taste && (
+                        <span className="badge" title={taste.reasons.join(" · ")}>
+                          Compatibilità {taste.score}%{taste.topGenre ? ` · ${taste.topGenre}` : ""}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                       <div className="actions">
                         <button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setExpandedTracksId(isOpen ? null : item.id); }}>{isOpen ? "Nascondi brani" : "Visualizza brani"}</button>
                         <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "collection"); }}>Aggiungi a raccolta</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "wishlist"); }}>Aggiungi a wishlist</button>
@@ -1213,6 +1275,17 @@ const handleExtract = async (mode: "translate" | "summary") => {
           </div>
 
           {collectionStatus && <p className="notice" role="status">{collectionStatus}</p>}
+          {collectionItems.length > 0 && (() => {
+            const shares = computeGenreBreakdown(collectionItems).slice(0, 5);
+            return (
+              <div className="box-card" style={{ marginBottom: "0.9rem", display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+                <strong style={{ fontSize: "0.9rem" }}>I tuoi gusti:</strong>
+                {shares.map((s) => (
+                  <span key={s.genre} className="badge">{s.percent}% {s.genre}</span>
+                ))}
+              </div>
+            );
+          })()}
 
           <ul className="track-list">
             {(() => {
@@ -1298,30 +1371,33 @@ const handleExtract = async (mode: "translate" | "summary") => {
             return (
               <article className="box-card" style={{ marginTop: "0.75rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                  <h3 style={{ margin: 0 }}>Confronto edizioni smart</h3>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.9rem" }}>
-                    <input
-                      type="checkbox"
-                      checked={sameAlbumOnly}
-                      onChange={(e) => setSameAlbumOnly(e.target.checked)}
-                    />
-                    Solo stesso album
-                  </label>
+                  <h3 style={{ margin: 0 }}>Confronto edizioni</h3>
+                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.88rem" }}>
+                      <input type="checkbox" checked={sameAlbumOnly} onChange={(e) => setSameAlbumOnly(e.target.checked)} />
+                      Solo stesso album
+                    </label>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.88rem" }}>
+                      <input type="checkbox" checked={hideEqualDiffs} onChange={(e) => setHideEqualDiffs(e.target.checked)} />
+                      Solo differenze
+                    </label>
+                  </div>
                 </div>
-                <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+                <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
                   <select value={compareLeftId} onChange={(e) => setCompareLeftId(e.target.value)}>
                     <option value="">Edizione A</option>
-                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"})</option>)}
+                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"}) · {it.listType}</option>)}
                   </select>
                   <select value={compareRightId} onChange={(e) => setCompareRightId(e.target.value)}>
                     <option value="">Edizione B</option>
-                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"})</option>)}
+                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"}) · {it.listType}</option>)}
                   </select>
                 </div>
                 {(() => {
                   const left = collectionItems.find((x) => x.id === compareLeftId);
                   const right = collectionItems.find((x) => x.id === compareRightId);
                   if (!left || !right) return <p className="album-meta">Seleziona due edizioni per confrontarle.</p>;
+                  if (left.id === right.id) return <p className="album-meta">Hai selezionato la stessa voce: scegli due edizioni diverse.</p>;
                   const diff = smartCompareEditions(left, right);
                   const rows: Array<[string, string, string, boolean]> = [
                     ["Anno", String(left.year ?? "n/d"), String(right.year ?? "n/d"), diff.sameYear],
@@ -1332,33 +1408,54 @@ const handleExtract = async (mode: "translate" | "summary") => {
                     ["Etichetta", diff.leftLabel, diff.rightLabel, normalizeToken(diff.leftLabel) === normalizeToken(diff.rightLabel)],
                     ["Barcode", String(left.barcode ?? "n/d"), String(right.barcode ?? "n/d"), normalizeToken(left.barcode) === normalizeToken(right.barcode)],
                   ];
+                  const visibleRows = hideEqualDiffs ? rows.filter((r) => !r[3]) : rows;
+                  const diffCount = rows.filter((r) => !r[3]).length;
                   return (
-                    <div style={{ marginTop: "0.75rem", overflowX: "auto" }}>
-                      <p className="notice" role="status" style={{ marginBottom: "0.5rem" }}>
-                        <strong>{diff.verdict}</strong>
+                    <div style={{ marginTop: "0.75rem" }}>
+                      <p className="notice" role="status" style={{ marginBottom: "0.65rem" }}>
+                        <strong>{diff.verdict}</strong> · {diffCount} {diffCount === 1 ? "differenza" : "differenze"}
                         {diff.yearDelta !== null && diff.yearDelta !== 0 ? ` · Δ anni: ${diff.yearDelta > 0 ? `+${diff.yearDelta}` : diff.yearDelta}` : ""}
-                        {diff.sameAlbum ? " · Stesso album" : " · Titoli diversi"}
                       </p>
-                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                        <thead>
-                          <tr>
-                            <th style={{ textAlign: "left", padding: "0.45rem" }}>Campo</th>
-                            <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione A</th>
-                            <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione B</th>
-                            <th style={{ textAlign: "left", padding: "0.45rem" }}>Stato</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map(([label, aVal, bVal, equal]) => (
-                            <tr key={label} style={{ background: equal ? "transparent" : "rgba(255, 193, 7, 0.14)" }}>
-                              <td style={{ padding: "0.45rem" }}>{label}</td>
-                              <td style={{ padding: "0.45rem" }}>{aVal}</td>
-                              <td style={{ padding: "0.45rem" }}>{bVal}</td>
-                              <td style={{ padding: "0.45rem" }}>{equal ? "Uguale" : "Differenza"}</td>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.65rem", marginBottom: "0.65rem" }}>
+                        <div className="box-card" style={{ borderColor: diff.winner === "left" ? "rgba(34,197,94,0.7)" : undefined }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.4rem" }}>
+                            <strong>Edizione A</strong>
+                            {diff.winner === "left" && <span className="badge">Consigliata</span>}
+                          </div>
+                          <div className="album-meta">{left.title} · {left.year || "n/d"}</div>
+                          <div className="album-meta">{diff.leftFmt} · {left.listType}</div>
+                        </div>
+                        <div className="box-card" style={{ borderColor: diff.winner === "right" ? "rgba(34,197,94,0.7)" : undefined }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.4rem" }}>
+                            <strong>Edizione B</strong>
+                            {diff.winner === "right" && <span className="badge">Consigliata</span>}
+                          </div>
+                          <div className="album-meta">{right.title} · {right.year || "n/d"}</div>
+                          <div className="album-meta">{diff.rightFmt} · {right.listType}</div>
+                        </div>
+                      </div>
+                      <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                          <thead>
+                            <tr>
+                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Campo</th>
+                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione A</th>
+                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione B</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody>
+                            {visibleRows.length ? visibleRows.map(([label, aVal, bVal, equal]) => (
+                              <tr key={label} style={{ background: equal ? "transparent" : "rgba(255, 193, 7, 0.14)" }}>
+                                <td style={{ padding: "0.45rem" }}>{label}</td>
+                                <td style={{ padding: "0.45rem" }}>{aVal}</td>
+                                <td style={{ padding: "0.45rem" }}>{bVal}</td>
+                              </tr>
+                            )) : (
+                              <tr><td colSpan={3} style={{ padding: "0.5rem" }}>Nessuna differenza su questi campi.</td></tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   );
                 })()}
