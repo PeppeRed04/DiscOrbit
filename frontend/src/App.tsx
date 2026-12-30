@@ -351,6 +351,22 @@ function formatTrackLabel(position: string | number | undefined, title: string, 
   return `${cleanPos}. ${cleanTitle}`;
 }
 
+
+function inferTasteGenres(item: { title?: string; artist?: string; format?: string; genres?: string[] }): string[] {
+  if (Array.isArray(item.genres) && item.genres.length > 0) {
+    return item.genres.map((g) => String(g).trim()).filter(Boolean).slice(0, 3);
+  }
+  const hay = `${item.title || ""} ${item.artist || ""} ${item.format || ""}`.toLowerCase();
+  const tags: string[] = [];
+  if (/radiohead|rock|indie|alt|punk|grunge|metal|muse|oasis|nirvana|arctic/.test(hay)) tags.push("Rock");
+  if (/rap|hip.?hop|caparezza|kendrick|drake|eminem|trap|mf doom/.test(hay)) tags.push("Rap/Hip-Hop");
+  if (/pop|synth|dua|weeknd|taylor|billie|single/.test(hay)) tags.push("Pop");
+  if (/soul|r&b|funk|motown|stevie|aretha|frank ocean/.test(hay)) tags.push("Soul/R&B");
+  if (/jazz|blues|piano|instrumental|ambient|electronic|boards/.test(hay)) tags.push("Jazz/Elettronica");
+  if (tags.length === 0) tags.push("Altro");
+  return tags;
+}
+
 export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
   const [collectionUserId, setCollectionUserId] = useState<string>("Ospite"); void setCollectionUserId;
@@ -1338,41 +1354,60 @@ const handleExtract = async (mode: "translate" | "summary") => {
     const wishCount = collectionItems.filter((it) => it.listType === "wishlist").length;
 
     const genreCounts = new Map<string, number>();
+    const formatCounts = new Map<string, number>();
+    const artistCounts = new Map<string, number>();
     let hasExplicitGenres = false;
+
     for (const it of collectionItems) {
       const rawGenres = (it as CollectionEntry & { genres?: string[] }).genres;
-      if (Array.isArray(rawGenres) && rawGenres.length > 0) {
-        hasExplicitGenres = true;
-        for (const g of rawGenres) {
-          const clean = String(g || "").trim();
-          if (clean) genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
-        }
-      } else {
-        const y = Number.parseInt(String(it.year || ""), 10);
-        const bucket = Number.isFinite(y)
-          ? `${Math.floor(y / 10) * 10}s`
-          : (it.format || "Altro");
-        genreCounts.set(bucket, (genreCounts.get(bucket) || 0) + 1);
+      if (Array.isArray(rawGenres) && rawGenres.length > 0) hasExplicitGenres = true;
+      for (const g of inferTasteGenres({ title: it.title, artist: it.artist, format: it.format, genres: rawGenres })) {
+        genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
       }
+      const fmt = String(it.format || "CD/Vinile").trim();
+      formatCounts.set(fmt, (formatCounts.get(fmt) || 0) + 1);
+      const art = String(it.artist || "").trim();
+      if (art) artistCounts.set(art, (artistCounts.get(art) || 0) + 1);
     }
-    const totalBucket = Array.from(genreCounts.values()).reduce((a, b) => a + b, 0) || 1;
-    const breakdown = Array.from(genreCounts.entries())
+
+    const totalGenres = Array.from(genreCounts.values()).reduce((a, b) => a + b, 0) || 1;
+    const genreBars = Array.from(genreCounts.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([label, count]) => ({ label, pct: Math.round((count / totalBucket) * 100) }));
+      .slice(0, 6)
+      .map(([label, count]) => ({ label, pct: Math.round((count / totalGenres) * 100) }));
+
+    const years = collectionItems
+      .map((it) => Number.parseInt(String(it.year || ""), 10))
+      .filter((y) => Number.isFinite(y));
+    const eraRange = years.length ? `${Math.min(...years)}–${Math.max(...years)}` : "n/d";
+
+    const topFormats = Array.from(formatCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, v]) => `${k} (${v})`)
+      .join(", ");
+
+    const topArtists = Array.from(artistCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k]) => k)
+      .join(", ");
 
     return (
       <div className="compare-summary" role="region" aria-label="Percentuale generale dei gusti">
         <div className="taste-head">
           <p className="compare-summary-lead">
-            Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist
+            Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist · Anni {eraRange}
           </p>
           <span className="taste-tag">
-            {hasExplicitGenres ? "Generi salvati" : "Stima da epoca/formato"}
+            {hasExplicitGenres ? "Generi salvati" : "Stima generi + epoca/formato"}
           </span>
         </div>
+        <p className="compare-summary-meta">
+          Formati: {topFormats || "n/d"}{topArtists ? ` · Artisti ricorrenti: ${topArtists}` : ""}
+        </p>
         <div className="taste-bars">
-          {breakdown.map((b) => (
+          {genreBars.map((b) => (
             <div key={b.label} className="taste-row">
               <div className="taste-row-meta">
                 <span>{b.label}</span>
