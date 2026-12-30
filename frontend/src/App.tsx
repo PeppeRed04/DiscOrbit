@@ -4,7 +4,7 @@ import {
   extractTranslateEnvB,
   // listEnvBItems,
   saveEnvBItem,
-  // deleteEnvBItem,
+  deleteEnvBItem,
   createCollectionItemRef,
   type EnvBExtractionResult,
   type EnvBCollectionItemPayload,
@@ -436,6 +436,25 @@ export default function App() {
     }
   };
   const [collectionStatus, setCollectionStatus] = useState<string>(""); void collectionStatus;
+  const handleRemoveCollectionItem = async (item: CollectionEntry) => {
+    setCollectionItems((prev) => prev.filter((it) => it.id !== item.id));
+    setSearchToast(`Rimosso "${item.title}" da ${item.listType === "wishlist" ? "wishlist" : "raccolta"}.`);
+    try {
+      const uid = (collectionUserId || "Ospite").trim() || "Ospite";
+      const ref = createCollectionItemRef(uid, {
+        title: item.title,
+        artist: item.artist,
+        listType: item.listType,
+        format: item.format,
+        year: item.year,
+      });
+      const itemId = String((item as CollectionEntry & { itemId?: string }).itemId || ref.id || item.id);
+      await deleteEnvBItem(uid, itemId);
+      setCollectionStatus("Rimosso.");
+    } catch {
+      setCollectionStatus("Rimosso su questo dispositivo.");
+    }
+  };
   const [compareLeftId, setCompareLeftId] = useState<string>("");
   const [compareRightId, setCompareRightId] = useState<string>("");
   const [titleQuery, setTitleQuery] = useState(""); const [artistQuery, setArtistQuery] = useState(""); const [barcodeQuery, setBarcodeQuery] = useState("");
@@ -1298,6 +1317,37 @@ const handleExtract = async (mode: "translate" | "summary") => {
 
     return (
       <>
+        
+  {collectionItems.length > 0 && (() => {
+    const scores = collectionItems.map((it) => {
+      const res = scoreEditionTaste(
+        {
+          title: it.title,
+          artist: it.artist,
+          year: it.year,
+          format: it.format,
+          country: (it as CollectionEntry & { country?: string }).country,
+          genres: (it as CollectionEntry & { genres?: string[] }).genres,
+        },
+        collectionItems
+      );
+      return typeof res?.score === "number" ? res.score : 50;
+    });
+    const avgTaste = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const colCount = collectionItems.filter((it) => it.listType !== "wishlist").length;
+    const wishCount = collectionItems.filter((it) => it.listType === "wishlist").length;
+    return (
+      <div className="compare-summary" role="region" aria-label="Percentuale generale dei gusti">
+        <p className="compare-summary-lead">
+          Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist
+        </p>
+        <p className="compare-summary-meta">
+          Calcolata in base ai dischi, formati e anni che hai salvato.
+        </p>
+      </div>
+    );
+  })()}
+
         <div className="compare-selectors">
           <label className="compare-field">
             <span>Album A</span>
@@ -1415,7 +1465,36 @@ const handleExtract = async (mode: "translate" | "summary") => {
   })()}
 </section>
       )}
-        {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul></section>}
+        {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul>
+  <div className="compare-diffs" aria-label="Gestione dischi salvati">
+    <h3 className="compare-diffs-title">I tuoi dischi salvati ({collectionItems.length})</h3>
+    {collectionItems.length === 0 ? (
+      <p className="compare-no-diff">Nessun disco salvato in raccolta o wishlist.</p>
+    ) : (
+      <ul className="compare-diff-list">
+        {collectionItems.map((it) => (
+          <li key={it.id} className="compare-diff-item">
+            <div>
+              <span className="compare-diff-label">{it.title}</span>{" "}
+              <span className="compare-diff-values">
+                — {it.artist} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-label={`Rimuovi ${it.title} da ${it.listType === "wishlist" ? "wishlist" : "raccolta"}`}
+              onClick={() => void handleRemoveCollectionItem(it)}
+            >
+              Rimuovi
+            </button>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+
+</section>}
       </main>
     </div>
   );
