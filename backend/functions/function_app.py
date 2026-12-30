@@ -1341,3 +1341,77 @@ def vision_extract_cover(req: func.HttpRequest) -> func.HttpResponse:
             status_code=500,
             mimetype="application/json",
         )
+
+
+@app.route(route="covers/upload", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
+def upload_cover_blob(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        file_item = req.files.get("file") if hasattr(req, "files") else None
+        if file_item is None:
+            return func.HttpResponse(
+                json.dumps({"error": "Missing multipart file field 'file'"}),
+                status_code=400,
+                mimetype="application/json",
+            )
+
+        raw_name = (req.form.get("blobName") or file_item.filename or "cover.jpg").strip()
+        safe_name = "".join(c if c.isalnum() or c in "._/-" else "_" for c in raw_name).strip("/")
+        if not safe_name:
+            safe_name = "cover.jpg"
+        if "/" not in safe_name:
+            safe_name = f"uploads/{safe_name}"
+
+        container_name = (req.form.get("container") or "covers").strip() or "covers"
+        content_bytes = file_item.read()
+        if not content_bytes:
+            return func.HttpResponse(
+                json.dumps({"error": "Uploaded file is empty"}),
+                status_code=400,
+                mimetype="application/json",
+            )
+
+        conn_str = (
+            os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
+            or os.environ.get("AzureWebJobsStorage")
+            or ""
+        ).strip()
+        if not conn_str:
+            return func.HttpResponse(
+                json.dumps({"error": "Storage connection string not configured"}),
+                status_code=500,
+                mimetype="application/json",
+            )
+
+        from azure.storage.blob import BlobServiceClient, ContentSettings
+
+        service_client = BlobServiceClient.from_connection_string(conn_str)
+        container_client = service_client.get_container_client(container_name)
+        try:
+            container_client.create_container()
+        except Exception:
+            pass
+
+        content_type = file_item.content_type or "image/jpeg"
+        blob_client = container_client.get_blob_client(safe_name)
+        blob_client.upload_blob(
+            content_bytes,
+            overwrite=True,
+            content_settings=ContentSettings(content_type=content_type),
+        )
+
+        return func.HttpResponse(
+            json.dumps({
+                "ok": True,
+                "container": container_name,
+                "blobName": safe_name,
+                "url": blob_client.url,
+            }),
+            status_code=200,
+            mimetype="application/json",
+        )
+    except Exception as exc:
+        return func.HttpResponse(
+            json.dumps({"error": str(exc)}),
+            status_code=500,
+            mimetype="application/json",
+        )

@@ -277,7 +277,8 @@ export async function uploadVisionFiles(
   }
 
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  const uploadEndpoint = (options.uploadEndpoint ?? env.VITE_VISION_UPLOAD_URL ?? "").trim();
+  const defaultUploadUrl = `${appConfig.apiBaseUrl.replace(/\/+$/, "")}/covers/upload`;
+  const uploadEndpoint = (options.uploadEndpoint ?? env.VITE_VISION_UPLOAD_URL ?? defaultUploadUrl).trim();
   const sasQuery = (options.sasQuery ?? env.VITE_BLOB_SAS_TOKEN ?? "").trim().replace(/^\?/, "");
 
   if (!uploadEndpoint) {
@@ -300,8 +301,13 @@ export async function uploadVisionFiles(
       ? `${uploadEndpoint}${uploadEndpoint.includes("?") ? "&" : "?"}${sasQuery}`
       : uploadEndpoint;
 
+    const headers: Record<string, string> = {};
+    if (appConfig.functionsKey) {
+      headers["x-functions-key"] = appConfig.functionsKey;
+    }
     const resp = await fetch(targetUrl, {
       method: "POST",
+      headers,
       body: formData,
       signal: options.signal,
     });
