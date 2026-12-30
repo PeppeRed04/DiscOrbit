@@ -365,9 +365,17 @@ export default function App() {
     cand: { id?: string; title?: string; artist?: string; year?: string | number; barcode?: string | null },
     listType: "collection" | "wishlist"
   ) => {
-    const key = `${cand.id || cand.title || "album"}:${listType}`;
-    setQuickAddFeedback((prev) => ({ ...prev, [key]: "saving" }));
+    const dup = findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems);
+    if (dup) {
+      const where = dup.entry.listType === "wishlist" ? "wishlist" : "raccolta";
+      const msg = `"${cand.title || "Album"}" è già presente in ${where}: duplicato bloccato.`;
+      setCollectionStatus(msg);
+      setSearchToast(msg);
+      return;
+    }
     const uid = (collectionUserId || "Ospite").trim() || "Ospite";
+    const key = `${listType}:${cand.id || cand.title || ""}`;
+    setQuickAddFeedback((prev) => ({ ...prev, [key]: "saving" }));
     const entry: CollectionEntry = {
       id: `${listType}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       userId: uid,
@@ -401,7 +409,9 @@ export default function App() {
     const dup = findDuplicateEntry({ title: album.title, artist: album.artist, barcode: album.barcode, id: album.id }, collectionItems);
     if (dup) {
       const where = dup.entry.listType === "wishlist" ? "wishlist" : "raccolta";
-      setCollectionStatus(`"${album.title}" è già presente in ${where}: duplicato bloccato.`);
+      const msg = `"${album.title}" è già presente in ${where}: duplicato bloccato.`;
+      setCollectionStatus(msg);
+      setSearchToast(msg);
       return;
     }
 
