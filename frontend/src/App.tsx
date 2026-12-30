@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { appConfig } from "./config/env";
 import { extractTranslateEnvB, type EnvBExtractionResult } from "./services/envBServices";
 import { lookupRelease, LookupError, type LookupResponse } from "./services/lookupService";
+import { extractAndResolveVisionBlobs } from "./services/visionService";
 import "./App.css";
 
 type TabKey = "search" | "translate" | "collection" | "tips";
@@ -397,6 +398,42 @@ export default function App() {
     }
   };
   const onSearchSubmit = (e: FormEvent) => { e.preventDefault(); void runSearch(titleQuery, artistQuery, barcodeQuery); };
+  const handleVisionBlobsLookup = async (blobNames: string[], container = "covers") => {
+    setWarning(null);
+    setNotice("Estrazione metadati da immagine in corso...");
+    try {
+      const { merged } = await extractAndResolveVisionBlobs(blobNames, { container });
+      const nextBarcode = merged.barcode ?? "";
+      const nextArtist = merged.artist ?? "";
+      const nextTitle = merged.title ?? "";
+
+      setBarcodeQuery(nextBarcode);
+      setArtistQuery(nextArtist);
+      setTitleQuery(nextTitle);
+
+      if (nextBarcode) {
+        setNotice(`Barcode rilevato (${nextBarcode}). Avvio ricerca...`);
+        await runSearch("", "", nextBarcode);
+        if (nextArtist || nextTitle) {
+          setNotice(`Barcode ${nextBarcode} verificato; fallback disponibile: ${nextArtist} - ${nextTitle}`);
+        }
+        return;
+      }
+
+      if (nextArtist || nextTitle) {
+        setNotice(`Metadati rilevati: ${nextArtist || "Autore N/D"} - ${nextTitle || "Titolo N/D"}. Avvio ricerca...`);
+        await runSearch(nextTitle, nextArtist, "");
+        return;
+      }
+
+      setNotice(null);
+      setWarning("Impossibile estrarre barcode, artista o titolo dalle immagini.");
+    } catch (err) {
+      setNotice(null);
+      setWarning(err instanceof Error ? err.message : "Errore durante l'estrazione Vision.");
+    }
+  };
+  void handleVisionBlobsLookup;
   const goToTranslate = (album: AlbumItem) => {
     try { sessionStorage.setItem("discorbit_selected_album", JSON.stringify(album)); } catch {}
     setSelected(album); setSelectedId(album.id);
