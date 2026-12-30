@@ -398,6 +398,13 @@ export default function App() {
   };
 
   const handleQuickAddAlbum = async (album: AlbumItem, listType: "collection" | "wishlist") => {
+    const dup = findDuplicateEntry({ title: album.title, artist: album.artist, barcode: album.barcode, id: album.id }, collectionItems);
+    if (dup) {
+      const where = dup.entry.listType === "wishlist" ? "wishlist" : "raccolta";
+      setCollectionStatus(`"${album.title}" è già presente in ${where}: duplicato bloccato.`);
+      return;
+    }
+
     const uid = (collectionUserId || "Ospite").trim() || "Ospite";
     const entry: CollectionEntry = {
       id: `${listType}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1178,7 +1185,14 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 })()}
                       <div className="actions">
                         <button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setExpandedTracksId(isOpen ? null : item.id); }}>{isOpen ? "Nascondi brani" : "Visualizza brani"}</button>
-                        <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "collection"); }}>Aggiungi a raccolta</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "wishlist"); }}>Aggiungi a wishlist</button>
+                        <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button>{(() => {
+  const alreadyInCollection = Boolean(findDuplicateEntry({ title: item.title, artist: item.artist, barcode: item.barcode, id: item.id }, collectionItems));
+  return (
+    <button type="button" className="btn-secondary" disabled={alreadyInCollection} aria-disabled={alreadyInCollection} onClick={(e) => { e.stopPropagation(); if (!alreadyInCollection) handleQuickAddAlbum(item, "collection"); }}>
+      {alreadyInCollection ? "Già in raccolta" : "Aggiungi a raccolta"}
+    </button>
+  );
+})()}<button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "wishlist"); }}>Aggiungi a wishlist</button>
                         <button type="button" className="btn-locked" aria-disabled="true" onClick={(e) => { e.stopPropagation(); lockMessage(); }}>Salva (bloccato)</button>
                       </div>
                       {isOpen && <div className="box-card"><strong>Brani dell&apos;album ({item.tracks.length})</strong>{item.tracks.length > 0 ? <ol className="track-list">{item.tracks.map((tr, i) => <li key={`${item.id}-t-${i}`}>{formatTrackLabel(tr.position, tr.title, i)}</li>)}</ol> : <p className="album-meta" style={{ marginBottom: 0 }}>Tracklist non disponibile per questa fonte.</p>}</div>}
