@@ -1336,14 +1336,54 @@ const handleExtract = async (mode: "translate" | "summary") => {
     const avgTaste = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
     const colCount = collectionItems.filter((it) => it.listType !== "wishlist").length;
     const wishCount = collectionItems.filter((it) => it.listType === "wishlist").length;
+
+    const genreCounts = new Map<string, number>();
+    let hasExplicitGenres = false;
+    for (const it of collectionItems) {
+      const rawGenres = (it as CollectionEntry & { genres?: string[] }).genres;
+      if (Array.isArray(rawGenres) && rawGenres.length > 0) {
+        hasExplicitGenres = true;
+        for (const g of rawGenres) {
+          const clean = String(g || "").trim();
+          if (clean) genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
+        }
+      } else {
+        const y = Number.parseInt(String(it.year || ""), 10);
+        const bucket = Number.isFinite(y)
+          ? `${Math.floor(y / 10) * 10}s`
+          : (it.format || "Altro");
+        genreCounts.set(bucket, (genreCounts.get(bucket) || 0) + 1);
+      }
+    }
+    const totalBucket = Array.from(genreCounts.values()).reduce((a, b) => a + b, 0) || 1;
+    const breakdown = Array.from(genreCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([label, count]) => ({ label, pct: Math.round((count / totalBucket) * 100) }));
+
     return (
       <div className="compare-summary" role="region" aria-label="Percentuale generale dei gusti">
-        <p className="compare-summary-lead">
-          Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist
-        </p>
-        <p className="compare-summary-meta">
-          Calcolata in base ai dischi, formati e anni che hai salvato.
-        </p>
+        <div className="taste-head">
+          <p className="compare-summary-lead">
+            Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist
+          </p>
+          <span className="taste-tag">
+            {hasExplicitGenres ? "Generi salvati" : "Stima da epoca/formato"}
+          </span>
+        </div>
+        <div className="taste-bars">
+          {breakdown.map((b) => (
+            <div key={b.label} className="taste-row">
+              <div className="taste-row-meta">
+                <span>{b.label}</span>
+                <strong>{b.pct}%</strong>
+              </div>
+              <div className="taste-track" aria-hidden="true">
+                <div className="taste-fill" style={{ width: `${b.pct}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   })()}
