@@ -413,10 +413,33 @@ export default function App() {
 
       if (nextBarcode) {
         setNotice(`Barcode rilevato (${nextBarcode}). Avvio ricerca...`);
-        await runSearch("", "", nextBarcode);
-        if (nextArtist || nextTitle) {
-          setNotice(`Barcode ${nextBarcode} verificato; fallback disponibile: ${nextArtist} - ${nextTitle}`);
+        let barcodeFound = false;
+        try {
+          const probe = await lookupRelease({ barcode: nextBarcode });
+          const rawProbe = probe as unknown as Record<string, unknown>;
+          const probeCandidates = [
+            ...(Array.isArray(rawProbe.candidates) ? rawProbe.candidates : []),
+            ...(Array.isArray(rawProbe.suggestions) ? rawProbe.suggestions : []),
+          ];
+          barcodeFound = normalizeReleases(probe).length > 0 || probeCandidates.length > 0;
+        } catch (probeErr) {
+          if (!(probeErr instanceof LookupError && probeErr.status === 404)) {
+            throw probeErr;
+          }
         }
+
+        if (barcodeFound) {
+          await runSearch("", "", nextBarcode);
+          return;
+        }
+
+        if (nextArtist || nextTitle) {
+          setNotice(`Barcode non trovato; fallback su ${nextArtist || "Autore N/D"} - ${nextTitle || "Titolo N/D"}...`);
+          await runSearch(nextTitle, nextArtist, "");
+          return;
+        }
+
+        await runSearch("", "", nextBarcode);
         return;
       }
 
