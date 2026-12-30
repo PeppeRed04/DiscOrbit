@@ -1593,56 +1593,19 @@ const handleExtract = async (mode: "translate" | "summary") => {
   </div>
 </section>
       )}
-        {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul>
-  <div className="compare-diffs" aria-label="Gestione dischi salvati">
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.55rem" }}>
-      <h3 className="compare-diffs-title" style={{ margin: 0 }}>I tuoi dischi salvati ({collectionItems.length})</h3>
-      <div role="group" aria-label="Filtra dischi salvati" style={{ display: "inline-flex", gap: "0.4rem", flexWrap: "wrap" }}>
-        {(["all", "collection", "wishlist"] as const).map((mode) => {
-          const active = collectionFilter === mode;
-          const label = mode === "all" ? "Tutti" : mode === "collection" ? "Raccolta" : "Wishlist";
-          return (
-            <button
-              key={mode}
-              type="button"
-              className="btn-secondary"
-              aria-pressed={active}
-              onClick={() => setCollectionFilter(mode)}
-              style={active ? { borderColor: "#38bdf8", boxShadow: "0 0 0 1px #38bdf8" } : undefined}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-    {collectionItems.length === 0 ? (
-      <p className="compare-no-diff">Nessun disco salvato in raccolta o wishlist.</p>
-    ) : (
-      <ul className="compare-diff-list">
-        {collectionItems.map((it) => (
-          <li key={it.id} className="compare-diff-item">
-            <div>
-              <span className="compare-diff-label">{it.title}</span>{" "}
-              <span className="compare-diff-values">
-                — {it.artist} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn-secondary"
-              aria-label={`Rimuovi ${it.title} da ${it.listType === "wishlist" ? "wishlist" : "raccolta"}`}
-              onClick={() => void handleRemoveCollectionItem(it)}
-            >
-              Rimuovi
-            </button>
-          </li>
-        ))}
-      </ul>
-    )}
-  </div>
-
-</section>}
+        {tab === "tips" && (
+          <section className="card compare-card" aria-labelledby="tips-heading">
+            <h2 id="tips-heading" className="compare-title">Consigli</h2>
+            <p className="compare-subtitle">Panoramica aggiornata delle funzioni attive in DiscOrbit.</p>
+            <ul className="rec-guide-list">
+              <li><strong>Ricerca e liste indipendenti:</strong> cerca per Titolo, Autore o Barcode e salva in <em>Raccolta</em> o <em>Wishlist</em>.</li>
+              <li><strong>Compatibilità colorata:</strong> badge verde (&ge; 50%) o rosso (&lt; 50%) quando hai dischi salvati.</li>
+              <li><strong>Confronto e profilo gusti:</strong> in <em>La mia raccolta</em> trovi confronto A/B, generi, epoche, formati e artisti ricorrenti.</li>
+              <li><strong>Gestione e rimozione:</strong> filtra e rimuovi i dischi solo in <em>La mia raccolta</em>.</li>
+              <li><strong>Traduci e riassumi:</strong> apri la tracklist per traduzioni e sintesi.</li>
+            </ul>
+          </section>
+        )}
       </main>
     </div>
   );
