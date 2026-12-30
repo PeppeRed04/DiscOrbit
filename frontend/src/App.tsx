@@ -4,7 +4,7 @@ import {
   extractTranslateEnvB,
   // listEnvBItems,
   saveEnvBItem,
-  deleteEnvBItem,
+  // deleteEnvBItem,
   createCollectionItemRef,
   type EnvBExtractionResult,
   type EnvBCollectionItemPayload,
@@ -193,72 +193,72 @@ function scoreEditionTaste(
   return { score: clamped, tier, reasons, topGenre };
 }
 
-function smartCompareEditions(left: CollectionEntry, right: CollectionEntry) {
-  const base = compareEditions(left, right);
-  const sameAlbum = normalizeToken(left.title) === normalizeToken(right.title);
-  const leftYear = Number(left.year) || 0;
-  const rightYear = Number(right.year) || 0;
-  const yearDelta = leftYear && rightYear ? leftYear - rightYear : null;
+// function smartCompareEditions(left: CollectionEntry, right: CollectionEntry) { void left; void right;
+//   const base = compareEditions(left, right);
+//   const sameAlbum = normalizeToken(left.title) === normalizeToken(right.title);
+//   const leftYear = Number(left.year) || 0;
+//   const rightYear = Number(right.year) || 0;
+//   const yearDelta = leftYear && rightYear ? leftYear - rightYear : null;
+// 
+//   const lAny = left as unknown as Record<string, unknown>;
+//   const rAny = right as unknown as Record<string, unknown>;
+//   const leftFmt = String(lAny.format ?? "n/d");
+//   const rightFmt = String(rAny.format ?? "n/d");
+//   const leftCountry = String(lAny.country ?? "n/d");
+//   const rightCountry = String(rAny.country ?? "n/d");
+//   const leftLabel = String(lAny.label ?? "n/d");
+//   const rightLabel = String(rAny.label ?? "n/d");
+// 
+//   const completeness = (e: CollectionEntry, fmt: string, country: string, label: string, yr: number) =>
+//     (e.listType === "collection" ? 2 : 1) +
+//     (yr > 0 ? 1 : 0) +
+//     (e.barcode ? 1 : 0) +
+//     (fmt !== "n/d" ? 1 : 0) +
+//     (country !== "n/d" ? 1 : 0) +
+//     (label !== "n/d" ? 1 : 0);
+// 
+//   let leftScore = completeness(left, leftFmt, leftCountry, leftLabel, leftYear);
+//   let rightScore = completeness(right, rightFmt, rightCountry, rightLabel, rightYear);
+//   if (leftYear && rightYear && leftYear < rightYear) leftScore += 2;
+//   if (leftYear && rightYear && rightYear < leftYear) rightScore += 2;
+// 
+//   const winner: "left" | "right" | "tie" =
+//     leftScore === rightScore ? "tie" : leftScore > rightScore ? "left" : "right";
+// 
+//   const verdict =
+//     winner === "tie"
+//       ? "Edizioni alla pari sui metadati: confronta stato fisico e prezzo."
+//       : winner === "left"
+//       ? `Meglio Edizione A (${left.year || "n/d"}) per completezza/priorità.`
+//       : `Meglio Edizione B (${right.year || "n/d"}) per completezza/priorità.`;
+// 
+//   const sameYear = Boolean(leftYear && rightYear && leftYear === rightYear);
+// 
+//   return {
+//     ...base,
+//     sameYear,
+//     sameAlbum,
+//     yearDelta,
+//     leftFmt,
+//     rightFmt,
+//     leftCountry,
+//     rightCountry,
+//     leftLabel,
+//     rightLabel,
+//     winner,
+//     verdict,
+//   };
+// }
 
-  const lAny = left as unknown as Record<string, unknown>;
-  const rAny = right as unknown as Record<string, unknown>;
-  const leftFmt = String(lAny.format ?? "n/d");
-  const rightFmt = String(rAny.format ?? "n/d");
-  const leftCountry = String(lAny.country ?? "n/d");
-  const rightCountry = String(rAny.country ?? "n/d");
-  const leftLabel = String(lAny.label ?? "n/d");
-  const rightLabel = String(rAny.label ?? "n/d");
-
-  const completeness = (e: CollectionEntry, fmt: string, country: string, label: string, yr: number) =>
-    (e.listType === "collection" ? 2 : 1) +
-    (yr > 0 ? 1 : 0) +
-    (e.barcode ? 1 : 0) +
-    (fmt !== "n/d" ? 1 : 0) +
-    (country !== "n/d" ? 1 : 0) +
-    (label !== "n/d" ? 1 : 0);
-
-  let leftScore = completeness(left, leftFmt, leftCountry, leftLabel, leftYear);
-  let rightScore = completeness(right, rightFmt, rightCountry, rightLabel, rightYear);
-  if (leftYear && rightYear && leftYear < rightYear) leftScore += 2;
-  if (leftYear && rightYear && rightYear < leftYear) rightScore += 2;
-
-  const winner: "left" | "right" | "tie" =
-    leftScore === rightScore ? "tie" : leftScore > rightScore ? "left" : "right";
-
-  const verdict =
-    winner === "tie"
-      ? "Edizioni alla pari sui metadati: confronta stato fisico e prezzo."
-      : winner === "left"
-      ? `Meglio Edizione A (${left.year || "n/d"}) per completezza/priorità.`
-      : `Meglio Edizione B (${right.year || "n/d"}) per completezza/priorità.`;
-
-  const sameYear = Boolean(leftYear && rightYear && leftYear === rightYear);
-
-  return {
-    ...base,
-    sameYear,
-    sameAlbum,
-    yearDelta,
-    leftFmt,
-    rightFmt,
-    leftCountry,
-    rightCountry,
-    leftLabel,
-    rightLabel,
-    winner,
-    verdict,
-  };
-}
-
-function compareEditions(left: CollectionEntry, right: CollectionEntry) {
-  return {
-    left: { id: left.id, title: left.title, year: left.year ?? null, format: left.format ?? null, barcode: left.barcode ?? null },
-    right: { id: right.id, title: right.title, year: right.year ?? null, format: right.format ?? null, barcode: right.barcode ?? null },
-    sameArtist: normalizeKeyPart(left.artist) === normalizeKeyPart(right.artist),
-    sameFormat: normalizeKeyPart(left.format) === normalizeKeyPart(right.format),
-    sameBarcode: Boolean(left.barcode && right.barcode && left.barcode === right.barcode),
-  };
-}
+// function compareEditions(left: CollectionEntry, right: CollectionEntry) {
+//   return {
+//     left: { id: left.id, title: left.title, year: left.year ?? null, format: left.format ?? null, barcode: left.barcode ?? null },
+//     right: { id: right.id, title: right.title, year: right.year ?? null, format: right.format ?? null, barcode: right.barcode ?? null },
+//     sameArtist: normalizeKeyPart(left.artist) === normalizeKeyPart(right.artist),
+//     sameFormat: normalizeKeyPart(left.format) === normalizeKeyPart(right.format),
+//     sameBarcode: Boolean(left.barcode && right.barcode && left.barcode === right.barcode),
+//   };
+// }
 
 type ExtraExtraction = EnvBExtractionResult & {
   translatedText?: string; translated_text?: string; translated_title?: string;
@@ -355,9 +355,9 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
   const [collectionUserId, setCollectionUserId] = useState<string>("Ospite"); void setCollectionUserId;
   const [collectionItems, setCollectionItems] = useState<CollectionEntry[]>([]);
-  const [collectionFilter, setCollectionFilter] = useState<"all" | "collection" | "wishlist">("all"); void setCollectionFilter;
-  const [sameAlbumOnly, setSameAlbumOnly] = useState(false);
-  const [hideEqualDiffs, setHideEqualDiffs] = useState(false);
+  const [collectionFilter, setCollectionFilter] = useState<"all" | "collection" | "wishlist">("all"); void collectionFilter; void setCollectionFilter;
+  const [sameAlbumOnly] = useState(false); void sameAlbumOnly;
+  const [hideEqualDiffs] = useState(false); void hideEqualDiffs;
   const [quickAddFeedback, setQuickAddFeedback] = useState<Record<string, "idle" | "saving" | "saved">>({});
   const [searchToast, setSearchToast] = useState<string>("");
 
@@ -1279,227 +1279,141 @@ const handleExtract = async (mode: "translate" | "summary") => {
           </section>
         )}
       {tab === "collection" && (
-        <section className="card">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
-            <div>
-              <h1 style={{ margin: 0 }}>La mia raccolta</h1>
-              <p className="album-meta" style={{ margin: "0.25rem 0 0" }}>
-                Gestisci i dischi salvati in raccolta o wishlist e confronta le edizioni.
-              </p>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-              {(
-                [
-                  ["all", "Tutte", collectionItems.length],
-                  ["collection", "Raccolta", collectionItems.filter((i) => i.listType === "collection").length],
-                  ["wishlist", "Wishlist", collectionItems.filter((i) => i.listType === "wishlist").length],
-                ] as const
-              ).map(([mode, label, count]) => {
-                const active = collectionFilter === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCollectionFilter(mode)}
-                    className={active ? "btn-primary" : "btn-secondary"}
-                  >
-                    {label} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <section className="card compare-card" aria-labelledby="compare-heading">
+  <div className="compare-header">
+    <div>
+      <h2 id="compare-heading" className="compare-title">Confronto edizioni</h2>
+      <p className="compare-subtitle">Confronta due dischi tra raccolta e wishlist in base ai tuoi gusti.</p>
+    </div>
+  </div>
 
-          {collectionStatus && <p className="notice" role="status">{collectionStatus}</p>}
-          {collectionItems.length > 0 && (() => {
-            const shares = computeGenreBreakdown(collectionItems).slice(0, 5);
-            return (
-              <div className="box-card" style={{ marginBottom: "0.9rem", display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
-                <strong style={{ fontSize: "0.9rem" }}>I tuoi gusti:</strong>
-                {shares.map((s) => (
-                  <span key={s.genre} className="badge">{s.percent}% {s.genre}</span>
+  {collectionItems.length < 2 ? (
+    <div className="compare-empty" role="status">
+      Aggiungi almeno due dischi tra raccolta e wishlist per avviare un confronto.
+    </div>
+  ) : (() => {
+    const itemA = collectionItems.find((it) => it.id === compareLeftId) || collectionItems[0];
+    const itemB = collectionItems.find((it) => it.id === compareRightId) || collectionItems[1] || collectionItems[0];
+    const isSame = itemA && itemB && itemA.id === itemB.id;
+
+    return (
+      <>
+        <div className="compare-selectors">
+          <label className="compare-field">
+            <span>Album A</span>
+            <select
+              className="compare-select"
+              aria-label="Seleziona Album A da raccolta o wishlist"
+              value={itemA?.id || ""}
+              onChange={(e) => setCompareLeftId(e.target.value)}
+            >
+              {collectionItems.map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.title} — {it.artist} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="compare-field">
+            <span>Album B</span>
+            <select
+              className="compare-select"
+              aria-label="Seleziona Album B da raccolta o wishlist"
+              value={itemB?.id || ""}
+              onChange={(e) => setCompareRightId(e.target.value)}
+            >
+              {collectionItems.map((it) => (
+                <option key={it.id} value={it.id}>
+                  {it.title} — {it.artist} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {isSame ? (
+          <div className="compare-alert" role="status" aria-live="polite">
+            <strong>Hai selezionato 2 prodotti uguali.</strong> Scegli due dischi diversi (anche tra raccolta e wishlist) per vedere il confronto dei gusti e le differenze.
+          </div>
+        ) : (() => {
+          const tasteA = scoreEditionTaste({ title: itemA.title, artist: itemA.artist, year: itemA.year, format: itemA.format, country: (itemA as CollectionEntry & { country?: string }).country, genres: (itemA as CollectionEntry & { genres?: string[] }).genres }, collectionItems);
+          const tasteB = scoreEditionTaste({ title: itemB.title, artist: itemB.artist, year: itemB.year, format: itemB.format, country: (itemB as CollectionEntry & { country?: string }).country, genres: (itemB as CollectionEntry & { genres?: string[] }).genres }, collectionItems);
+          const scoreA = tasteA?.score ?? 0;
+          const scoreB = tasteB?.score ?? 0;
+          const winner = scoreA === scoreB ? "tie" : scoreA > scoreB ? "A" : "B";
+
+          const rows: Array<{ label: string; a: string; b: string }> = [
+            { label: "Lista", a: itemA.listType === "wishlist" ? "Wishlist" : "Raccolta", b: itemB.listType === "wishlist" ? "Wishlist" : "Raccolta" },
+            { label: "Formato", a: itemA.format || "n/d", b: itemB.format || "n/d" },
+            { label: "Anno", a: itemA.year || "n/d", b: itemB.year || "n/d" },
+            { label: "Artista", a: itemA.artist || "n/d", b: itemB.artist || "n/d" },
+            { label: "Paese", a: (itemA as CollectionEntry & { country?: string }).country || "n/d", b: (itemB as CollectionEntry & { country?: string }).country || "n/d" },
+            { label: "Etichetta", a: (itemA as CollectionEntry & { label?: string }).label || "n/d", b: (itemB as CollectionEntry & { label?: string }).label || "n/d" },
+            { label: "Barcode", a: itemA.barcode || "n/d", b: itemB.barcode || "n/d" },
+          ];
+          const diffs = rows.filter((r) => r.a.trim().toLowerCase() !== r.b.trim().toLowerCase());
+
+          return (
+            <>
+              <div className="compare-summary" role="region" aria-label="Riassunto confronto">
+                <p className="compare-summary-lead">
+                  {winner === "tie"
+                    ? `Parità di compatibilità (${scoreA}%) tra i due dischi.`
+                    : `Più in linea con i tuoi gusti: ${winner === "A" ? itemA.title : itemB.title} (${winner === "A" ? scoreA : scoreB}% vs ${winner === "A" ? scoreB : scoreA}%).`}
+                </p>
+                <p className="compare-summary-meta">
+                  {diffs.length === 0
+                    ? "Nessuna differenza rilevata nei metadati principali."
+                    : `Differenze principali (${diffs.length}): ${diffs.map((d) => d.label).join(", ")}.`}
+                </p>
+              </div>
+
+              <div className="compare-grid">
+                {[
+                  { item: itemA, label: "Album A", score: scoreA, isGood: scoreA >= 50, isWinner: winner === "A" },
+                  { item: itemB, label: "Album B", score: scoreB, isGood: scoreB >= 50, isWinner: winner === "B" },
+                ].map(({ item, label, score, isGood, isWinner }) => (
+                  <article
+                    key={item.id}
+                    className={`compare-pick ${isGood ? "is-match" : "is-low"} ${isWinner ? "is-winner" : ""}`}
+                  >
+                    <div className="compare-pick-top">
+                      <span className="compare-pick-tag">{label} · {item.listType === "wishlist" ? "Wishlist" : "Raccolta"}</span>
+                      <span className={`compare-score-pill ${isGood ? "is-match" : "is-low"}`}>
+                        {isGood ? "Consigliato" : "Non consigliato"} · {score}%
+                      </span>
+                    </div>
+                    <h3 className="compare-pick-title">{item.title}</h3>
+                    <p className="compare-pick-artist">{item.artist} · {item.year || "n/d"} · {item.format || "n/d"}</p>
+                  </article>
                 ))}
               </div>
-            );
-          })()}
 
-          <ul className="track-list">
-            {(() => {
-                  const filtered = collectionItems.filter(
-                    (it) => collectionFilter === "all" || it.listType === collectionFilter
-                  );
-                  if (filtered.length === 0) {
-                    return (
-                      <div className="box-card" style={{ textAlign: "center", padding: "1.5rem" }}>
-                        <p style={{ margin: 0, fontWeight: 600 }}>Nessun disco in questa vista.</p>
-                        <p className="album-meta" style={{ margin: "0.35rem 0 0" }}>
-                          Vai su <strong>Ricerca</strong> e usa <em>Aggiungi a raccolta</em> o <em>Aggiungi a wishlist</em>.
-                        </p>
-                      </div>
-                    );
-                  }
-                  return filtered.map((it) => {
-                    const isWish = it.listType === "wishlist";
-                    return (
-                      <li
-                        key={it.id}
-                        className="box-card"
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: "0.85rem",
-                          flexWrap: "wrap",
-                          marginBottom: "0.6rem",
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                            <strong>{it.title}</strong>
-                            <span
-                              style={{
-                                fontSize: "0.78rem",
-                                fontWeight: 700,
-                                padding: "0.18rem 0.55rem",
-                                borderRadius: "999px",
-                                background: isWish ? "rgba(245,158,11,0.22)" : "rgba(34,197,94,0.22)",
-                                border: isWish ? "1px solid #f59e0b" : "1px solid #22c55e",
-                                color: isWish ? "#fde68a" : "#bbf7d0",
-                              }}
-                            >
-                              {isWish ? "Wishlist" : "Raccolta"}
-                            </span>
-                          </div>
-                          <div className="album-meta" style={{ marginTop: "0.2rem" }}>
-                            {it.artist}
-                            {it.year ? ` · ${it.year}` : ""}
-                            {it.format ? ` · ${it.format}` : ""}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={async () => {
-                            setCollectionItems((prev) => prev.filter((x) => x.id !== it.id));
-                            try {
-                              await deleteEnvBItem(it.userId, it.id);
-                              setCollectionStatus("Rimosso.");
-                            } catch {
-                              setCollectionStatus("Rimosso su questo dispositivo.");
-                            }
-                          }}
-                        >
-                          Rimuovi
-                        </button>
+              <div className="compare-diffs" aria-label="In cosa differiscono">
+                <h3 className="compare-diffs-title">In cosa differiscono</h3>
+                {diffs.length === 0 ? (
+                  <p className="compare-no-diff">I due album hanno gli stessi dettagli principali.</p>
+                ) : (
+                  <ul className="compare-diff-list">
+                    {diffs.map((d) => (
+                      <li key={d.label} className="compare-diff-item">
+                        <span className="compare-diff-label">{d.label}</span>
+                        <span className="compare-diff-values">
+                          <strong>A:</strong> {d.a} <span aria-hidden="true">→</span> <strong>B:</strong> {d.b}
+                        </span>
                       </li>
-                    );
-                  });
-                })()}
-          </ul>
-          {collectionItems.length >= 2 && (() => {
-            const anchorLeft = collectionItems.find((x) => x.id === compareLeftId);
-            const anchorRight = collectionItems.find((x) => x.id === compareRightId);
-            const filterTitle = normalizeToken(anchorLeft?.title || anchorRight?.title || "");
-            const candidatePool = sameAlbumOnly && filterTitle
-              ? collectionItems.filter((it) => normalizeToken(it.title) === filterTitle)
-              : collectionItems;
-            const options = candidatePool.length >= 2 ? candidatePool : collectionItems;
-            return (
-              <article className="box-card" style={{ marginTop: "0.75rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-                  <h3 style={{ margin: 0 }}>Confronto edizioni</h3>
-                  <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.88rem" }}>
-                      <input type="checkbox" checked={sameAlbumOnly} onChange={(e) => setSameAlbumOnly(e.target.checked)} />
-                      Solo stesso album
-                    </label>
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.88rem" }}>
-                      <input type="checkbox" checked={hideEqualDiffs} onChange={(e) => setHideEqualDiffs(e.target.checked)} />
-                      Solo differenze
-                    </label>
-                  </div>
-                </div>
-                <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
-                  <select value={compareLeftId} onChange={(e) => setCompareLeftId(e.target.value)}>
-                    <option value="">Edizione A</option>
-                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"}) · {it.listType}</option>)}
-                  </select>
-                  <select value={compareRightId} onChange={(e) => setCompareRightId(e.target.value)}>
-                    <option value="">Edizione B</option>
-                    {options.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"}) · {it.listType}</option>)}
-                  </select>
-                </div>
-                {(() => {
-                  const left = collectionItems.find((x) => x.id === compareLeftId);
-                  const right = collectionItems.find((x) => x.id === compareRightId);
-                  if (!left || !right) return <p className="album-meta">Seleziona due edizioni per confrontarle.</p>;
-                  if (left.id === right.id) return <p className="album-meta">Hai selezionato la stessa voce: scegli due edizioni diverse.</p>;
-                  const diff = smartCompareEditions(left, right);
-                  const rows: Array<[string, string, string, boolean]> = [
-                    ["Anno", String(left.year ?? "n/d"), String(right.year ?? "n/d"), diff.sameYear],
-                    ["Artista", left.artist || "n/d", right.artist || "n/d", diff.sameArtist],
-                    ["Lista", left.listType, right.listType, left.listType === right.listType],
-                    ["Formato", diff.leftFmt, diff.rightFmt, normalizeToken(diff.leftFmt) === normalizeToken(diff.rightFmt)],
-                    ["Paese", diff.leftCountry, diff.rightCountry, normalizeToken(diff.leftCountry) === normalizeToken(diff.rightCountry)],
-                    ["Etichetta", diff.leftLabel, diff.rightLabel, normalizeToken(diff.leftLabel) === normalizeToken(diff.rightLabel)],
-                    ["Barcode", String(left.barcode ?? "n/d"), String(right.barcode ?? "n/d"), normalizeToken(left.barcode) === normalizeToken(right.barcode)],
-                  ];
-                  const visibleRows = hideEqualDiffs ? rows.filter((r) => !r[3]) : rows;
-                  const diffCount = rows.filter((r) => !r[3]).length;
-                  return (
-                    <div style={{ marginTop: "0.75rem" }}>
-                      <p className="notice" role="status" style={{ marginBottom: "0.65rem" }}>
-                        <strong>{diff.verdict}</strong> · {diffCount} {diffCount === 1 ? "differenza" : "differenze"}
-                        {diff.yearDelta !== null && diff.yearDelta !== 0 ? ` · Δ anni: ${diff.yearDelta > 0 ? `+${diff.yearDelta}` : diff.yearDelta}` : ""}
-                      </p>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.65rem", marginBottom: "0.65rem" }}>
-                        <div className="box-card" style={{ borderColor: diff.winner === "left" ? "rgba(34,197,94,0.7)" : undefined }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.4rem" }}>
-                            <strong>Edizione A</strong>
-                            {diff.winner === "left" && <span className="badge">Consigliata</span>}
-                          </div>
-                          <div className="album-meta">{left.title} · {left.year || "n/d"}</div>
-                          <div className="album-meta">{diff.leftFmt} · {left.listType}</div>
-                        </div>
-                        <div className="box-card" style={{ borderColor: diff.winner === "right" ? "rgba(34,197,94,0.7)" : undefined }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.4rem" }}>
-                            <strong>Edizione B</strong>
-                            {diff.winner === "right" && <span className="badge">Consigliata</span>}
-                          </div>
-                          <div className="album-meta">{right.title} · {right.year || "n/d"}</div>
-                          <div className="album-meta">{diff.rightFmt} · {right.listType}</div>
-                        </div>
-                      </div>
-                      <div style={{ overflowX: "auto" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                          <thead>
-                            <tr>
-                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Campo</th>
-                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione A</th>
-                              <th style={{ textAlign: "left", padding: "0.45rem" }}>Edizione B</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {visibleRows.length ? visibleRows.map(([label, aVal, bVal, equal]) => (
-                              <tr key={label} style={{ background: equal ? "transparent" : "rgba(255, 193, 7, 0.14)" }}>
-                                <td style={{ padding: "0.45rem" }}>{label}</td>
-                                <td style={{ padding: "0.45rem" }}>{aVal}</td>
-                                <td style={{ padding: "0.45rem" }}>{bVal}</td>
-                              </tr>
-                            )) : (
-                              <tr><td colSpan={3} style={{ padding: "0.5rem" }}>Nessuna differenza su questi campi.</td></tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </article>
-            );
-          })()}
-        </section>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          );
+        })()}
+      </>
+    );
+  })()}
+</section>
       )}
         {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul></section>}
       </main>
