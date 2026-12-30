@@ -1018,7 +1018,44 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 </article>
               )}
             {summaryText && <article className="box-card"><h3>Riassunto</h3><p>{summaryText}</p></article>}
-            <ul className="track-list">
+          </section>
+        )}
+      {tab === "collection" && (
+        <section className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
+            <div>
+              <h1 style={{ margin: 0 }}>La mia raccolta</h1>
+              <p className="album-meta" style={{ margin: "0.25rem 0 0" }}>
+                Gestisci i dischi salvati in raccolta o wishlist e confronta le edizioni.
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              {(
+                [
+                  ["all", "Tutte", collectionItems.length],
+                  ["collection", "Raccolta", collectionItems.filter((i) => i.listType === "collection").length],
+                  ["wishlist", "Wishlist", collectionItems.filter((i) => i.listType === "wishlist").length],
+                ] as const
+              ).map(([mode, label, count]) => {
+                const active = collectionFilter === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCollectionFilter(mode)}
+                    className={active ? "btn-primary" : "btn-secondary"}
+                  >
+                    {label} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {collectionStatus && <p className="notice" role="status">{collectionStatus}</p>}
+
+          <ul className="track-list">
             {(() => {
                   const filtered = collectionItems.filter(
                     (it) => collectionFilter === "all" || it.listType === collectionFilter
@@ -1157,7 +1194,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 );
               })()}
             </article>
-          )}
+            )}
         </section>
       )}
         {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul></section>}
