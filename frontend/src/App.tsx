@@ -102,7 +102,6 @@ function formatTrackLabel(position: string | number | undefined, title: string, 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
   const [titleQuery, setTitleQuery] = useState(""); const [artistQuery, setArtistQuery] = useState(""); const [barcodeQuery, setBarcodeQuery] = useState("");
-  const [visionBlobInput, setVisionBlobInput] = useState("");
   const [visionBusy, setVisionBusy] = useState(false);
   const [results, setResults] = useState<AlbumItem[]>([]);
   const [suggestions, setSuggestions] = useState<AlbumItem[]>([]);
@@ -465,29 +464,10 @@ export default function App() {
     setVisionBusy(true);
     try {
       const blobNames = await uploadVisionFiles(files, { container: "covers" });
-      setVisionBlobInput(blobNames.join(", "));
       await handleVisionBlobsLookup(blobNames, "covers");
     } catch (err) {
       setNotice(null);
       setWarning(err instanceof Error ? err.message : "Errore durante il caricamento immagini.");
-    } finally {
-      setVisionBusy(false);
-    }
-  };
-
-  const handleVisionManualBlobsSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const blobNames = visionBlobInput
-      .split(",")
-      .map((s: string) => s.trim())
-      .filter(Boolean);
-    if (blobNames.length === 0) {
-      setWarning("Inserisci almeno un blobName (es. front.jpg) oppure carica un'immagine.");
-      return;
-    }
-    setVisionBusy(true);
-    try {
-      await handleVisionBlobsLookup(blobNames, "covers");
     } finally {
       setVisionBusy(false);
     }
@@ -615,8 +595,8 @@ const handleExtract = async (mode: "translate" | "summary") => {
               </div>
               <div className="actions"><button type="submit" className="btn-primary" disabled={searching}>{searching ? "Ricerca in corso..." : "Cerca"}</button></div>
             </form>
-          <form className="search-form vision-bar" onSubmit={handleVisionManualBlobsSubmit}>
-            <label className="vision-upload-btn">
+          <form className="search-form vision-bar" onSubmit={(e) => e.preventDefault()}>
+            <label className="photo-picker-btn vision-upload-btn">
               {visionBusy ? "Scansione in corso..." : "Carica copertine"}
               <input
                 type="file"
@@ -630,15 +610,8 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 }}
                 hidden
               />
+              <span>{visionBusy ? "Caricamento immagine..." : "Seleziona immagine"}</span>
             </label>
-            <input
-              type="text"
-              value={visionBlobInput}
-              onChange={(e) => setVisionBlobInput(e.target.value)}
-              placeholder="Blob in covers (es. mbid/front.jpg, back.jpg)"
-              disabled={visionBusy}
-            />
-            <button type="submit" disabled={visionBusy}>Estrai da blob</button>
           </form>
             {results.length > 1 && (
               <div className="chips" aria-label="Filtri rapidi per anno">

@@ -317,3 +317,58 @@
 .btn-open-album:focus-visible{outline:3px solid #bae6fd;outline-offset:2px}
 .detail-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .detail-cover-wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+
+/* Ricerca foto: allineata al tema DiscOrbit */
+.vision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.photo-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #38bdf8;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(8, 145, 178, 0.28));
+  color: #f8fafc;
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: 0.16s ease;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.12);
+}
+
+.photo-picker-btn:hover:not([aria-disabled="true"]) {
+  background: linear-gradient(135deg, #2563eb, #0891b2);
+  color: #fff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.28);
+  transform: translateY(-1px);
+}
+
+.photo-picker-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.photo-picker-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.photo-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: #bae6fd;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.3);
+}
