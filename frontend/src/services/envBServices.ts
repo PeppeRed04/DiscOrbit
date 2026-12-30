@@ -174,6 +174,9 @@ async function envBRequest<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       "Content-Type": "application/json",
       ...(appConfig.functionsKey ? { "x-functions-key": appConfig.functionsKey } : {}),
+      ...((import.meta.env.VITE_APIM_SUBSCRIPTION_KEY as string | undefined)?.trim()
+        ? { "Ocp-Apim-Subscription-Key": (import.meta.env.VITE_APIM_SUBSCRIPTION_KEY as string).trim() }
+        : {}),
       ...(init?.headers ?? {}),
     },
     ...init,

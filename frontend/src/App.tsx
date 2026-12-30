@@ -158,6 +158,7 @@ export default function App() {
 
     try {
       let res: LookupResponse;
+      let artistFallbackUsed = false;
       try {
         res = await lookupRelease({
           title: t || undefined,
@@ -167,6 +168,7 @@ export default function App() {
       } catch (err) {
         if (err instanceof LookupError && err.status === 404 && t && a) {
           res = await lookupRelease({ title: t });
+          artistFallbackUsed = true;
         } else {
           throw err;
         }
@@ -193,6 +195,21 @@ export default function App() {
 
       if (deduped.length > 0 && !rawJson.needs_title) {
         setResults(deduped);
+      const normArtistCmp = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const wantArtist = normArtistCmp(a);
+      const matchedArtists = Array.from(new Set(deduped.map((d) => d.artist).filter(Boolean)));
+      const artistMatches =
+        !wantArtist ||
+        matchedArtists.some((ma) => {
+          const nma = normArtistCmp(ma);
+          return nma === wantArtist || nma.includes(wantArtist) || wantArtist.includes(nma);
+        });
+      const artistMismatchMsg =
+        wantArtist && deduped.length > 0 && !artistMatches
+          ? `L'artista "${a}" non corrisponde a questo titolo (risulta associato a ${matchedArtists.join(", ")}).`
+          : wantArtist && artistFallbackUsed
+            ? `Nessun risultato esatto per "${t}" con l'artista "${a}".`
+            : null;
       const normTitle = t.trim().toLowerCase();
       const normArtist = a.trim().toLowerCase();
       const exactMatches = normTitle && normArtist
@@ -202,6 +219,7 @@ export default function App() {
               d.artist.trim().toLowerCase() === normArtist
           )
         : [];
+      if (artistMismatchMsg) setWarning(artistMismatchMsg);
       if (exactMatches.length > 0) {
         setSuggestions([]);
         setCandidateCards([]);
@@ -595,23 +613,68 @@ const handleExtract = async (mode: "translate" | "summary") => {
               </div>
               <div className="actions"><button type="submit" className="btn-primary" disabled={searching}>{searching ? "Ricerca in corso..." : "Cerca"}</button></div>
             </form>
-          <form className="search-form vision-bar" onSubmit={(e) => e.preventDefault()}>
-            <label className="photo-picker-btn vision-upload-btn">
-              {visionBusy ? "Scansione in corso..." : "Carica copertine"}
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                disabled={visionBusy}
-                onChange={(e) => {
-                  const files = e.currentTarget.files;
-                  void handleVisionFilesUpload(files);
-                  e.currentTarget.value = "";
+          <form
+            onSubmit={(e) => e.preventDefault()}
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              marginTop: "1.75rem",
+              marginBottom: "0.75rem",
+            }}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: "460px",
+                padding: "1.35rem 1.5rem",
+                borderRadius: "16px",
+                border: "1px dashed rgba(56, 189, 248, 0.45)",
+                background: "rgba(15, 23, 42, 0.72)",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+              }}
+            >
+              <div style={{ fontSize: "1rem", fontWeight: 600, color: "#f1f5f9" }}>
+                Ricerca tramite copertina
+              </div>
+              <p
+                style={{
+                  margin: "0.4rem 0 1rem",
+                  fontSize: "0.875rem",
+                  color: "#cbd5e1",
                 }}
-                hidden
-              />
-              <span>{visionBusy ? "Caricamento immagine..." : "Seleziona immagine"}</span>
-            </label>
+              >
+                Scegli una o più foto della copertina per trovare il disco.
+              </p>
+              <div style={{ display: "flex", justifyContent: "center" }}>
+                <label
+                  className="photo-picker-btn vision-upload-btn"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    whiteSpace: "nowrap",
+                    cursor: visionBusy ? "wait" : "pointer",
+                  }}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={visionBusy}
+                    onChange={(e) => {
+                      const files = e.currentTarget.files;
+                      void handleVisionFilesUpload(files);
+                      e.currentTarget.value = "";
+                    }}
+                    hidden
+                  />
+                  <span>
+                    {visionBusy ? "Riconoscimento del disco in corso..." : "Scegli copertina"}
+                  </span>
+                </label>
+              </div>
+            </div>
           </form>
             {results.length > 1 && (
               <div className="chips" aria-label="Filtri rapidi per anno">
