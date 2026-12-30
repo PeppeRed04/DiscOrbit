@@ -351,6 +351,22 @@ function formatTrackLabel(position: string | number | undefined, title: string, 
   return `${cleanPos}. ${cleanTitle}`;
 }
 
+
+function inferTasteGenres(item: { title?: string; artist?: string; format?: string; genres?: string[] }): string[] {
+  if (Array.isArray(item.genres) && item.genres.length > 0) {
+    return item.genres.map((g) => String(g).trim()).filter(Boolean).slice(0, 3);
+  }
+  const hay = `${item.title || ""} ${item.artist || ""} ${item.format || ""}`.toLowerCase();
+  const tags: string[] = [];
+  if (/radiohead|rock|indie|alt|punk|grunge|metal|muse|oasis|nirvana|arctic/.test(hay)) tags.push("Rock");
+  if (/rap|hip.?hop|caparezza|kendrick|drake|eminem|trap|mf doom/.test(hay)) tags.push("Rap/Hip-Hop");
+  if (/pop|synth|dua|weeknd|taylor|billie|single/.test(hay)) tags.push("Pop");
+  if (/soul|r&b|funk|motown|stevie|aretha|frank ocean/.test(hay)) tags.push("Soul/R&B");
+  if (/jazz|blues|piano|instrumental|ambient|electronic|boards/.test(hay)) tags.push("Jazz/Elettronica");
+  if (tags.length === 0) tags.push("Altro");
+  return tags;
+}
+
 export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
   const [collectionUserId, setCollectionUserId] = useState<string>("Ospite"); void setCollectionUserId;
@@ -1341,38 +1357,42 @@ const handleExtract = async (mode: "translate" | "summary") => {
     let hasExplicitGenres = false;
     for (const it of collectionItems) {
       const rawGenres = (it as CollectionEntry & { genres?: string[] }).genres;
-      if (Array.isArray(rawGenres) && rawGenres.length > 0) {
-        hasExplicitGenres = true;
-        for (const g of rawGenres) {
-          const clean = String(g || "").trim();
-          if (clean) genreCounts.set(clean, (genreCounts.get(clean) || 0) + 1);
-        }
-      } else {
-        const y = Number.parseInt(String(it.year || ""), 10);
-        const bucket = Number.isFinite(y)
-          ? `${Math.floor(y / 10) * 10}s`
-          : (it.format || "Altro");
-        genreCounts.set(bucket, (genreCounts.get(bucket) || 0) + 1);
+      if (Array.isArray(rawGenres) && rawGenres.length > 0) hasExplicitGenres = true;
+      const tags = inferTasteGenres({
+        title: it.title,
+        artist: it.artist,
+        format: it.format,
+        genres: rawGenres,
+      });
+      for (const g of tags) {
+        genreCounts.set(g, (genreCounts.get(g) || 0) + 1);
       }
     }
-    const totalBucket = Array.from(genreCounts.values()).reduce((a, b) => a + b, 0) || 1;
-    const breakdown = Array.from(genreCounts.entries())
+    const totalGenre = Array.from(genreCounts.values()).reduce((a, b) => a + b, 0) || 1;
+    const genreBreakdown = Array.from(genreCounts.entries())
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([label, count]) => ({ label, pct: Math.round((count / totalBucket) * 100) }));
+      .slice(0, 5)
+      .map(([label, count]) => ({ label, pct: Math.round((count / totalGenre) * 100) }));
+
+    const eras = collectionItems
+      .map((it) => Number.parseInt(String(it.year || ""), 10))
+      .filter((y) => Number.isFinite(y));
+    const eraText = eras.length
+      ? `${Math.min(...eras)}–${Math.max(...eras)}`
+      : "n/d";
 
     return (
       <div className="compare-summary" role="region" aria-label="Percentuale generale dei gusti">
         <div className="taste-head">
           <p className="compare-summary-lead">
-            Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist
+            Affinità generale gusti: {avgTaste}% · {colCount} in raccolta · {wishCount} in wishlist · Epoca {eraText}
           </p>
           <span className="taste-tag">
-            {hasExplicitGenres ? "Generi salvati" : "Stima da epoca/formato"}
+            {hasExplicitGenres ? "Generi salvati" : "Generi stimati (artista/titolo)"}
           </span>
         </div>
         <div className="taste-bars">
-          {breakdown.map((b) => (
+          {genreBreakdown.map((b) => (
             <div key={b.label} className="taste-row">
               <div className="taste-row-meta">
                 <span>{b.label}</span>
@@ -1450,9 +1470,17 @@ const handleExtract = async (mode: "translate" | "summary") => {
             <>
               <div className="compare-summary" role="region" aria-label="Riassunto confronto">
                 <p className="compare-summary-lead">
-                  {winner === "tie"
-                    ? `Parità di compatibilità (${scoreA}%) tra i due dischi.`
-                    : `Più in linea con i tuoi gusti: ${winner === "A" ? itemA.title : itemB.title} (${winner === "A" ? scoreA : scoreB}% vs ${winner === "A" ? scoreB : scoreA}%).`}
+                  {(() => {
+                    const yA = Number.parseInt(String(itemA.year || ""), 10);
+                    const yB = Number.parseInt(String(itemB.year || ""), 10);
+                    const yearDelta = Number.isFinite(yA) && Number.isFinite(yB) ? `${Math.abs(yA - yB)} anni di distanza` : "epoca non confrontabile";
+                    const gap = Math.abs(scoreA - scoreB);
+                    if (winner === "tie") {
+                      return `Parità di compatibilità (${scoreA}%) tra i due dischi · ${yearDelta}.`;
+                    }
+                    const winTitle = winner === "A" ? itemA.title : itemB.title;
+                    return `Più in linea con i tuoi gusti: ${winTitle} (+${gap}% · ${scoreA}% vs ${scoreB}%) · ${yearDelta}.`;
+                  })()}
                 </p>
                 <p className="compare-summary-meta">
                   {diffs.length === 0
