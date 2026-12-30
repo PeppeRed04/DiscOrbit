@@ -1,6 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { appConfig } from "./config/env";
-import { extractTranslateEnvB, type EnvBExtractionResult } from "./services/envBServices";
+import {
+  extractTranslateEnvB,
+  // listEnvBItems,
+  saveEnvBItem,
+  deleteEnvBItem,
+  createCollectionItemRef,
+  type EnvBExtractionResult,
+  type EnvBCollectionItemPayload,
+} from "./services/envBServices";
 import { lookupRelease, LookupError, type LookupResponse } from "./services/lookupService";
 import { extractAndResolveVisionBlobs, uploadVisionFiles } from "./services/visionService";
 import "./App.css";
@@ -8,6 +16,46 @@ import "./App.css";
 type TabKey = "search" | "translate" | "collection" | "tips";
 interface TrackInfo { position: string; title: string; }
 interface AlbumItem { id: string; title: string; artist: string; year: string; barcode: string; coverUrl?: string; tracks: TrackInfo[]; }
+type CollectionEntry = EnvBCollectionItemPayload & { id: string; userId: string; barcode?: string | null };
+
+function normalizeKeyPart(v?: string | null): string {
+  return (v || "").trim().toLowerCase();
+}
+
+export function detectDuplicateEditions(items: CollectionEntry[], candidate: CollectionEntry): CollectionEntry[] {
+  const candBarcode = (candidate.barcode || "").replace(/\D+/g, "");
+  const candMbid = normalizeKeyPart(candidate.releaseMbid);
+  const candFallback = `${normalizeKeyPart(candidate.artist)}|${normalizeKeyPart(candidate.title)}|${normalizeKeyPart(candidate.format)}`;
+  return items.filter((it) => {
+    if (it.id === candidate.id) return false;
+    const itBarcode = (it.barcode || "").replace(/\D+/g, "");
+    if (candMbid && normalizeKeyPart(it.releaseMbid) === candMbid) return true;
+    if (candBarcode && itBarcode === candBarcode) return true;
+    const itFallback = `${normalizeKeyPart(it.artist)}|${normalizeKeyPart(it.title)}|${normalizeKeyPart(it.format)}`;
+    return Boolean(candFallback && itFallback === candFallback);
+  });
+}
+
+export function scoreTasteCompatibility(items: CollectionEntry[], candidate: CollectionEntry): number {
+  if (items.length === 0) return 50;
+  const candArtist = normalizeKeyPart(candidate.artist);
+  const candFormat = normalizeKeyPart(candidate.format);
+  const artistHits = items.filter((it) => normalizeKeyPart(it.artist) === candArtist).length;
+  const formatHits = items.filter((it) => normalizeKeyPart(it.format) === candFormat).length;
+  const raw = 40 + Math.min(40, artistHits * 20) + Math.min(20, formatHits * 10);
+  return Math.max(0, Math.min(100, raw));
+}
+
+function compareEditions(left: CollectionEntry, right: CollectionEntry) {
+  return {
+    left: { id: left.id, title: left.title, year: left.year ?? null, format: left.format ?? null, barcode: left.barcode ?? null },
+    right: { id: right.id, title: right.title, year: right.year ?? null, format: right.format ?? null, barcode: right.barcode ?? null },
+    sameArtist: normalizeKeyPart(left.artist) === normalizeKeyPart(right.artist),
+    sameFormat: normalizeKeyPart(left.format) === normalizeKeyPart(right.format),
+    sameBarcode: Boolean(left.barcode && right.barcode && left.barcode === right.barcode),
+  };
+}
+
 type ExtraExtraction = EnvBExtractionResult & {
   translatedText?: string; translated_text?: string; translated_title?: string;
   original_title?: string; summary?: string; tracks?: Array<{ original?: string; translated?: string }>;
@@ -101,6 +149,72 @@ function formatTrackLabel(position: string | number | undefined, title: string, 
 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
+  const [collectionUserId, setCollectionUserId] = useState<string>("Ospite"); void setCollectionUserId;
+  const [collectionItems, setCollectionItems] = useState<CollectionEntry[]>([]);
+  const [collectionFilter, setCollectionFilter] = useState<"all" | "collection" | "wishlist">("all"); void setCollectionFilter;
+  const [quickAddFeedback, setQuickAddFeedback] = useState<Record<string, "idle" | "saving" | "saved">>({});
+  const [searchToast, setSearchToast] = useState<string>("");
+
+  const handleQuickAddCandidate = async (
+    cand: { id?: string; title?: string; artist?: string; year?: string | number; barcode?: string | null },
+    listType: "collection" | "wishlist"
+  ) => {
+    const key = `${cand.id || cand.title || "album"}:${listType}`;
+    setQuickAddFeedback((prev) => ({ ...prev, [key]: "saving" }));
+    const uid = (collectionUserId || "Ospite").trim() || "Ospite";
+    const entry: CollectionEntry = {
+      id: `${listType}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: uid,
+      title: cand.title || "Titolo sconosciuto",
+      artist: cand.artist || "Artista sconosciuto",
+      listType,
+      format: "CD/Vinile",
+      year: cand.year ? String(cand.year) : undefined,
+      barcode: cand.barcode ?? null,
+    };
+    setCollectionItems((prev) => [entry, ...prev]);
+    setQuickAddFeedback((prev) => ({ ...prev, [key]: "saved" }));
+    setSearchToast(
+      listType === "collection"
+        ? `Aggiunto "${entry.title}" alla raccolta.`
+        : `Aggiunto "${entry.title}" alla wishlist.`
+    );
+    try {
+      const { id: _id, userId: _uid, ...payload } = entry;
+      await saveEnvBItem(createCollectionItemRef(uid, payload));
+      setCollectionStatus("Salvato.");
+    } catch {
+      setCollectionStatus("Salvato su questo dispositivo.");
+    }
+    window.setTimeout(() => {
+      setQuickAddFeedback((prev) => ({ ...prev, [key]: "idle" }));
+    }, 1800);
+  };
+
+  const handleQuickAddAlbum = async (album: AlbumItem, listType: "collection" | "wishlist") => {
+    const uid = (collectionUserId || "Ospite").trim() || "Ospite";
+    const entry: CollectionEntry = {
+      id: `${listType}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      userId: uid,
+      title: album.title,
+      artist: album.artist,
+      listType,
+      format: "CD/Vinile",
+      year: album.year || undefined,
+      barcode: album.barcode || null,
+    };
+    setCollectionItems((prev) => [entry, ...prev]);
+    try {
+      const { id: _id, userId: _uid, ...payload } = entry;
+      await saveEnvBItem(createCollectionItemRef(uid, payload));
+      setCollectionStatus(listType === "collection" ? "Aggiunto alla raccolta." : "Aggiunto alla wishlist.");
+    } catch {
+      setCollectionStatus("Salvato su questo dispositivo.");
+    }
+  };
+  const [collectionStatus, setCollectionStatus] = useState<string>(""); void collectionStatus;
+  const [compareLeftId, setCompareLeftId] = useState<string>("");
+  const [compareRightId, setCompareRightId] = useState<string>("");
   const [titleQuery, setTitleQuery] = useState(""); const [artistQuery, setArtistQuery] = useState(""); const [barcodeQuery, setBarcodeQuery] = useState("");
   const [visionBusy, setVisionBusy] = useState(false);
   const [results, setResults] = useState<AlbumItem[]>([]);
@@ -604,6 +718,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
       <main className="container">
         {tab === "search" && (
           <section className="card">
+            {searchToast && (<div role="status" aria-live="polite" className="box-card" style={{ marginBottom: "0.85rem", borderLeft: "4px solid #38bdf8", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}><span>{searchToast}</span><button type="button" className="btn-secondary" onClick={() => setSearchToast("")}>Chiudi</button></div>)}
             <h1>Ricerca disco</h1>
             <form onSubmit={onSearchSubmit}>
               <div className="grid-3">
@@ -766,7 +881,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                         onClick={(e) => { e.stopPropagation(); void selectCandidateAndSearch(cand); }}
                       >
                         Apri scheda album
-                      </button>
+                      </button> {(() => { const kCol = `${cand.id || cand.title || "album"}:collection`; const kWish = `${cand.id || cand.title || "album"}:wishlist`; const stCol = quickAddFeedback[kCol] || "idle"; const stWish = quickAddFeedback[kWish] || "idle"; return (<span style={{ display: "inline-flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}><button type="button" disabled={stCol === "saving"} aria-pressed={stCol === "saved"} onClick={(e) => { e.stopPropagation(); void handleQuickAddCandidate(cand, "collection"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600, cursor: "pointer", border: stCol === "saved" ? "2px solid #4ade80" : "1px solid rgba(74,222,128,0.65)", background: stCol === "saved" ? "#166534" : "rgba(21,128,61,0.35)", color: "#f0fdf4" }}>{stCol === "saving" ? "Salvataggio..." : stCol === "saved" ? "In raccolta ✓" : "Aggiungi a raccolta"}</button><button type="button" disabled={stWish === "saving"} aria-pressed={stWish === "saved"} onClick={(e) => { e.stopPropagation(); void handleQuickAddCandidate(cand, "wishlist"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600, cursor: "pointer", border: stWish === "saved" ? "2px solid #fbbf24" : "1px solid rgba(251,191,36,0.65)", background: stWish === "saved" ? "#92400e" : "rgba(180,83,9,0.35)", color: "#fffbeb" }}>{stWish === "saving" ? "Salvataggio..." : stWish === "saved" ? "In wishlist ✓" : "Aggiungi a wishlist"}</button></span>); })()}
                     </div>
                   </div>
                 </li>
@@ -837,7 +952,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                       <div className="album-meta">{item.artist}{item.year ? ` · ${item.year}` : ""}{item.barcode ? ` · Barcode: ${item.barcode}` : ""}</div>
                       <div className="actions">
                         <button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setExpandedTracksId(isOpen ? null : item.id); }}>{isOpen ? "Nascondi brani" : "Visualizza brani"}</button>
-                        <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button>
+                        <button type="button" className="btn-primary" onClick={(e) => { e.stopPropagation(); goToTranslate(item); }}>Vai a traduci e riassumi</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "collection"); }}>Aggiungi a raccolta</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); handleQuickAddAlbum(item, "wishlist"); }}>Aggiungi a wishlist</button>
                         <button type="button" className="btn-locked" aria-disabled="true" onClick={(e) => { e.stopPropagation(); lockMessage(); }}>Salva (bloccato)</button>
                       </div>
                       {isOpen && <div className="box-card"><strong>Brani dell&apos;album ({item.tracks.length})</strong>{item.tracks.length > 0 ? <ol className="track-list">{item.tracks.map((tr, i) => <li key={`${item.id}-t-${i}`}>{formatTrackLabel(tr.position, tr.title, i)}</li>)}</ol> : <p className="album-meta" style={{ marginBottom: 0 }}>Tracklist non disponibile per questa fonte.</p>}</div>}
@@ -903,9 +1018,148 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 </article>
               )}
             {summaryText && <article className="box-card"><h3>Riassunto</h3><p>{summaryText}</p></article>}
-          </section>
-        )}
-        {tab === "collection" && <section className="card"><h1>La mia raccolta</h1><p className="warn">La raccolta è bloccata in questa fase: l&apos;accesso Microsoft sarà attivo nella fase successiva.</p></section>}
+            <ul className="track-list">
+            {(() => {
+                  const filtered = collectionItems.filter(
+                    (it) => collectionFilter === "all" || it.listType === collectionFilter
+                  );
+                  if (filtered.length === 0) {
+                    return (
+                      <div className="box-card" style={{ textAlign: "center", padding: "1.5rem" }}>
+                        <p style={{ margin: 0, fontWeight: 600 }}>Nessun disco in questa vista.</p>
+                        <p className="album-meta" style={{ margin: "0.35rem 0 0" }}>
+                          Vai su <strong>Ricerca</strong> e usa <em>Aggiungi a raccolta</em> o <em>Aggiungi a wishlist</em>.
+                        </p>
+                      </div>
+                    );
+                  }
+                  return filtered.map((it) => {
+                    const isWish = it.listType === "wishlist";
+                    return (
+                      <li
+                        key={it.id}
+                        className="box-card"
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "0.85rem",
+                          flexWrap: "wrap",
+                          marginBottom: "0.6rem",
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                            <strong>{it.title}</strong>
+                            <span
+                              style={{
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                padding: "0.18rem 0.55rem",
+                                borderRadius: "999px",
+                                background: isWish ? "rgba(245,158,11,0.22)" : "rgba(34,197,94,0.22)",
+                                border: isWish ? "1px solid #f59e0b" : "1px solid #22c55e",
+                                color: isWish ? "#fde68a" : "#bbf7d0",
+                              }}
+                            >
+                              {isWish ? "Wishlist" : "Raccolta"}
+                            </span>
+                          </div>
+                          <div className="album-meta" style={{ marginTop: "0.2rem" }}>
+                            {it.artist}
+                            {it.year ? ` · ${it.year}` : ""}
+                            {it.format ? ` · ${it.format}` : ""}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={async () => {
+                            setCollectionItems((prev) => prev.filter((x) => x.id !== it.id));
+                            try {
+                              await deleteEnvBItem(it.userId, it.id);
+                              setCollectionStatus("Rimosso.");
+                            } catch {
+                              setCollectionStatus("Rimosso su questo dispositivo.");
+                            }
+                          }}
+                        >
+                          Rimuovi
+                        </button>
+                      </li>
+                    );
+                  });
+                })()}
+          </ul>
+          {collectionItems.length >= 2 && (
+            <article className="box-card" style={{ marginTop: "0.75rem" }}>
+              <h3>Confronto edizioni</h3>
+              <div className="row" style={{ gap: "0.5rem", flexWrap: "wrap" }}>
+                <select value={compareLeftId} onChange={(e) => setCompareLeftId(e.target.value)}>
+                  <option value="">Edizione A</option>
+                  {collectionItems.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"})</option>)}
+                </select>
+                <select value={compareRightId} onChange={(e) => setCompareRightId(e.target.value)}>
+                  <option value="">Edizione B</option>
+                  {collectionItems.map((it) => <option key={it.id} value={it.id}>{it.title} ({it.year || "n/d"})</option>)}
+                </select>
+              </div>
+              {(() => {
+                const left = collectionItems.find((x) => x.id === compareLeftId);
+                const right = collectionItems.find((x) => x.id === compareRightId);
+                if (!left || !right) return null;
+                const diff = compareEditions(left, right);
+                return (
+                  <div style={{ marginTop: "0.75rem", overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.92rem" }}>
+                      <thead>
+                        <tr>
+                          <th style={{ textAlign: "left", padding: "0.45rem", borderBottom: "1px solid currentColor" }}>Campo</th>
+                          <th style={{ textAlign: "left", padding: "0.45rem", borderBottom: "1px solid currentColor" }}>Edizione A</th>
+                          <th style={{ textAlign: "left", padding: "0.45rem", borderBottom: "1px solid currentColor" }}>Edizione B</th>
+                          <th style={{ textAlign: "left", padding: "0.45rem", borderBottom: "1px solid currentColor" }}>Match</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td style={{ padding: "0.45rem" }}>Titolo</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.title}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.right.title}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.title.toLowerCase() === diff.right.title.toLowerCase() ? "Uguale" : "Diverso"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: "0.45rem" }}>Anno</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.year ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.right.year ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.year === diff.right.year ? "Uguale" : "Diverso"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: "0.45rem" }}>Formato</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.format ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.right.format ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.sameFormat ? "Uguale" : "Diverso"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: "0.45rem" }}>Barcode</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.left.barcode ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.right.barcode ?? "n/d"}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.sameBarcode ? "Uguale" : "Diverso"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: "0.45rem" }}>Artista</td>
+                          <td style={{ padding: "0.45rem" }}>{left.artist}</td>
+                          <td style={{ padding: "0.45rem" }}>{right.artist}</td>
+                          <td style={{ padding: "0.45rem" }}>{diff.sameArtist ? "Uguale" : "Diverso"}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </article>
+          )}
+        </section>
+      )}
         {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul></section>}
       </main>
     </div>
