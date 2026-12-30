@@ -1540,6 +1540,57 @@ const handleExtract = async (mode: "translate" | "summary") => {
       </>
     );
   })()}
+
+  <div className="compare-diffs saved-compact-box" aria-label="Rimuovi dischi da raccolta o wishlist">
+    <div className="saved-head">
+      <h3 className="compare-diffs-title" style={{ margin: 0 }}>
+        Dischi salvati ({collectionItems.length})
+      </h3>
+      <div role="group" aria-label="Filtra dischi salvati" className="saved-filters">
+        {(["all", "collection", "wishlist"] as const).map((mode) => {
+          const active = collectionFilter === mode;
+          const label = mode === "all" ? "Tutti" : mode === "collection" ? "Raccolta" : "Wishlist";
+          return (
+            <button
+              key={mode}
+              type="button"
+              className={`btn-secondary saved-filter-btn ${active ? "is-active" : ""}`}
+              aria-pressed={active}
+              onClick={() => setCollectionFilter(mode)}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+    {collectionItems.length === 0 ? (
+      <p className="compare-no-diff">Nessun disco salvato in raccolta o wishlist.</p>
+    ) : (
+      <ul className="compare-diff-list">
+        {collectionItems
+          .filter((it) => collectionFilter === "all" || it.listType === collectionFilter)
+          .map((it) => (
+            <li key={it.id} className="compare-diff-item">
+              <div>
+                <span className="compare-diff-label">{it.title}</span>{" "}
+                <span className="compare-diff-values">
+                  — {it.artist} · {it.year || "n/d"} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary btn-remove"
+                aria-label={`Rimuovi ${it.title} da ${it.listType === "wishlist" ? "wishlist" : "raccolta"}`}
+                onClick={() => void handleRemoveCollectionItem(it)}
+              >
+                Rimuovi
+              </button>
+            </li>
+          ))}
+      </ul>
+    )}
+  </div>
 </section>
       )}
         {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul>
