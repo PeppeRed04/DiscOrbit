@@ -65,18 +65,22 @@ type GenreShare = {
   percent: number;
 };
 
-const ARTIST_GENRE_HINTS: Record<string, string> = {
-  radiohead: "Rock",
-  "pink floyd": "Rock",
-  beatles: "Rock",
-  "led zeppelin": "Rock",
-  nirvana: "Rock",
-  "marvin gaye": "Soul",
-  "otis redding": "Soul",
-  "aretha franklin": "Soul",
-  "stevie wonder": "Soul",
-  "miles davis": "Jazz",
-  "daft punk": "Electronic",
+const ARTIST_GENRE_HINTS: Record<string, string[]> = {
+  radiohead: ["Alternative", "Rock"],
+  "pink floyd": ["Progressive Rock", "Rock"],
+  beatles: ["Rock", "Pop"],
+  "led zeppelin": ["Hard Rock", "Rock"],
+  nirvana: ["Grunge", "Rock"],
+  "marvin gaye": ["Soul", "R&B"],
+  "otis redding": ["Soul"],
+  "aretha franklin": ["Soul", "Gospel"],
+  "stevie wonder": ["Soul", "Funk"],
+  "miles davis": ["Jazz"],
+  "daft punk": ["Electronic"],
+  "andrea bocelli": ["Classical", "Opera"],
+  bocelli: ["Classical", "Opera"],
+  pavarotti: ["Opera", "Classical"],
+  "ludovico einaudi": ["Classical", "Ambient"],
 };
 
 function normalizeToken(value?: string | null): string {
@@ -94,13 +98,14 @@ function extractGenres(entry: Record<string, unknown>): string[] {
     const cleaned = rawGenres.map((g) => String(g).trim()).filter(Boolean);
     if (cleaned.length) return cleaned;
   }
+  const rawGenreSingle = typeof entry.genre === "string" ? entry.genre.trim() : "";
+  if (rawGenreSingle) return [rawGenreSingle];
+
   const artistKey = normalizeToken(String(entry.artist ?? ""));
-  for (const [k, genre] of Object.entries(ARTIST_GENRE_HINTS)) {
-    if (artistKey.includes(k)) return [genre];
+  for (const [k, genres] of Object.entries(ARTIST_GENRE_HINTS)) {
+    if (artistKey.includes(k)) return genres;
   }
-  const fmt = normalizeToken(String(entry.format ?? ""));
-  if (fmt.includes("vinile") || fmt.includes("vinyl")) return ["Rock"];
-  return ["Altro"];
+  return ["Non classificato"];
 }
 
 function computeGenreBreakdown(items: CollectionEntry[]): GenreShare[] {
@@ -927,7 +932,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                 <div className="field"><label htmlFor="artist-input">Autore</label><input id="artist-input" className="input" type="search" value={artistQuery} onChange={(e) => setArtistQuery(e.target.value)} placeholder="Es. The Beatles" /></div>
                 <div className="field"><label htmlFor="barcode-input">Barcode</label><input id="barcode-input" className="input" type="search" value={barcodeQuery} onChange={(e) => setBarcodeQuery(e.target.value)} placeholder="Es. 0077774644624" /></div>
               </div>
-              <div className="actions"><button type="submit" className="btn-primary" disabled={searching}>{searching ? "Ricerca in corso..." : "Cerca"}</button></div>
+<div className="actions"><button type="submit" className="btn-primary" disabled={searching}>{searching ? "Ricerca in corso..." : "Cerca"}</button></div>
             </form>
           <form
             onSubmit={(e) => e.preventDefault()}
