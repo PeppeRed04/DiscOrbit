@@ -1357,7 +1357,9 @@ const handleExtract = async (mode: "translate" | "summary") => {
               value={itemA?.id || ""}
               onChange={(e) => setCompareLeftId(e.target.value)}
             >
-              {collectionItems.map((it) => (
+              {collectionItems
+          .filter((it) => collectionFilter === "all" || it.listType === collectionFilter)
+          .map((it) => (
                 <option key={it.id} value={it.id}>
                   {it.title} — {it.artist} ({it.listType === "wishlist" ? "Wishlist" : "Raccolta"})
                 </option>
@@ -1467,7 +1469,27 @@ const handleExtract = async (mode: "translate" | "summary") => {
       )}
         {tab === "tips" && <section className="card"><h1>Consigli</h1><ul className="track-list"><li>Cerca per <strong>Titolo</strong>; se serve, aggiungi <strong>Autore</strong> e poi <strong>Barcode</strong>.</li><li>Usa <strong>Visualizza brani</strong> per leggere la tracklist, poi <strong>Vai a traduci e riassumi</strong>.</li><li><strong>Salva</strong> e <strong>Accedi con Microsoft</strong> restano bloccati fino alla fase successiva.</li></ul>
   <div className="compare-diffs" aria-label="Gestione dischi salvati">
-    <h3 className="compare-diffs-title">I tuoi dischi salvati ({collectionItems.length})</h3>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap", marginBottom: "0.55rem" }}>
+      <h3 className="compare-diffs-title" style={{ margin: 0 }}>I tuoi dischi salvati ({collectionItems.length})</h3>
+      <div role="group" aria-label="Filtra dischi salvati" style={{ display: "inline-flex", gap: "0.4rem", flexWrap: "wrap" }}>
+        {(["all", "collection", "wishlist"] as const).map((mode) => {
+          const active = collectionFilter === mode;
+          const label = mode === "all" ? "Tutti" : mode === "collection" ? "Raccolta" : "Wishlist";
+          return (
+            <button
+              key={mode}
+              type="button"
+              className="btn-secondary"
+              aria-pressed={active}
+              onClick={() => setCollectionFilter(mode)}
+              style={active ? { borderColor: "#38bdf8", boxShadow: "0 0 0 1px #38bdf8" } : undefined}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
     {collectionItems.length === 0 ? (
       <p className="compare-no-diff">Nessun disco salvato in raccolta o wishlist.</p>
     ) : (
