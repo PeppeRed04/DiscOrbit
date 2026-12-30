@@ -1371,7 +1371,8 @@ def upload_cover_blob(req: func.HttpRequest) -> func.HttpResponse:
             )
 
         conn_str = (
-            os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
+            os.getenv("BLOB_CONNECTION_STRING")
+            or os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
             or os.environ.get("AzureWebJobsStorage")
             or ""
         ).strip()
