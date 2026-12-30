@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { appConfig } from "./config/env";
 import { extractTranslateEnvB, type EnvBExtractionResult } from "./services/envBServices";
 import { lookupRelease, LookupError, type LookupResponse } from "./services/lookupService";
-import { extractAndResolveVisionBlobs } from "./services/visionService";
+import { extractAndResolveVisionBlobs, uploadVisionFiles } from "./services/visionService";
 import "./App.css";
 
 type TabKey = "search" | "translate" | "collection" | "tips";
@@ -102,6 +102,8 @@ function formatTrackLabel(position: string | number | undefined, title: string, 
 export default function App() {
   const [tab, setTab] = useState<TabKey>("search");
   const [titleQuery, setTitleQuery] = useState(""); const [artistQuery, setArtistQuery] = useState(""); const [barcodeQuery, setBarcodeQuery] = useState("");
+  const [visionBlobInput, setVisionBlobInput] = useState("");
+  const [visionBusy, setVisionBusy] = useState(false);
   const [results, setResults] = useState<AlbumItem[]>([]);
   const [suggestions, setSuggestions] = useState<AlbumItem[]>([]);
   const [candidateCards, setCandidateCards] = useState<AlbumItem[]>([]);
@@ -457,6 +459,40 @@ export default function App() {
     }
   };
   void handleVisionBlobsLookup;
+  const handleVisionFilesUpload = async (fileList: FileList | null) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (files.length === 0) return;
+    setVisionBusy(true);
+    try {
+      const blobNames = await uploadVisionFiles(files, { container: "covers" });
+      setVisionBlobInput(blobNames.join(", "));
+      await handleVisionBlobsLookup(blobNames, "covers");
+    } catch (err) {
+      setNotice(null);
+      setWarning(err instanceof Error ? err.message : "Errore durante il caricamento immagini.");
+    } finally {
+      setVisionBusy(false);
+    }
+  };
+
+  const handleVisionManualBlobsSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const blobNames = visionBlobInput
+      .split(",")
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+    if (blobNames.length === 0) {
+      setWarning("Inserisci almeno un blobName (es. front.jpg) oppure carica un'immagine.");
+      return;
+    }
+    setVisionBusy(true);
+    try {
+      await handleVisionBlobsLookup(blobNames, "covers");
+    } finally {
+      setVisionBusy(false);
+    }
+  };
+
   const goToTranslate = (album: AlbumItem) => {
     try { sessionStorage.setItem("discorbit_selected_album", JSON.stringify(album)); } catch {}
     setSelected(album); setSelectedId(album.id);
@@ -579,6 +615,31 @@ const handleExtract = async (mode: "translate" | "summary") => {
               </div>
               <div className="actions"><button type="submit" className="btn-primary" disabled={searching}>{searching ? "Ricerca in corso..." : "Cerca"}</button></div>
             </form>
+          <form className="search-form vision-bar" onSubmit={handleVisionManualBlobsSubmit}>
+            <label className="vision-upload-btn">
+              {visionBusy ? "Scansione in corso..." : "Carica copertine"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={visionBusy}
+                onChange={(e) => {
+                  const files = e.currentTarget.files;
+                  void handleVisionFilesUpload(files);
+                  e.currentTarget.value = "";
+                }}
+                hidden
+              />
+            </label>
+            <input
+              type="text"
+              value={visionBlobInput}
+              onChange={(e) => setVisionBlobInput(e.target.value)}
+              placeholder="Blob in covers (es. mbid/front.jpg, back.jpg)"
+              disabled={visionBusy}
+            />
+            <button type="submit" disabled={visionBusy}>Estrai da blob</button>
+          </form>
             {results.length > 1 && (
               <div className="chips" aria-label="Filtri rapidi per anno">
                 {Array.from(new Set(results.map((r) => r.year).filter(Boolean))).map((yr) => (

@@ -249,3 +249,77 @@ export async function extractAndResolveVisionBlobs(
     usedFallbackTitleArtist: false,
   };
 }
+
+export interface VisionUploadOptions {
+  container?: string;
+  uploadEndpoint?: string;
+  sasQuery?: string;
+  signal?: AbortSignal;
+}
+
+function normalizeBlobNameFromResponse(data: unknown, fallbackName: string): string {
+  if (typeof data === "string" && data.trim()) return data.trim();
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    const candidate = obj.blobName ?? obj.blob_name ?? obj.name ?? obj.path;
+    if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+  }
+  return fallbackName;
+}
+
+export async function uploadVisionFiles(
+  files: File[],
+  options: VisionUploadOptions = {}
+): Promise<string[]> {
+  const validFiles = files.filter((f) => f && f.size > 0);
+  if (validFiles.length === 0) {
+    throw new Error("Seleziona almeno un'immagine valida.");
+  }
+
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  const uploadEndpoint = (options.uploadEndpoint ?? env.VITE_VISION_UPLOAD_URL ?? "").trim();
+  const sasQuery = (options.sasQuery ?? env.VITE_BLOB_SAS_TOKEN ?? "").trim().replace(/^\?/, "");
+
+  if (!uploadEndpoint) {
+    throw new Error(
+      "Upload diretto non configurato (manca VITE_VISION_UPLOAD_URL). Usa il campo blobName o esponi un endpoint/SAS di upload."
+    );
+  }
+
+  const blobNames: string[] = [];
+  for (const file of validFiles) {
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const defaultBlobName = `uploads/${Date.now()}-${safeName}`;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("blobName", defaultBlobName);
+    formData.append("container", options.container ?? "covers");
+
+    const targetUrl = sasQuery
+      ? `${uploadEndpoint}${uploadEndpoint.includes("?") ? "&" : "?"}${sasQuery}`
+      : uploadEndpoint;
+
+    const resp = await fetch(targetUrl, {
+      method: "POST",
+      body: formData,
+      signal: options.signal,
+    });
+
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => "");
+      throw new Error(`Upload immagine fallito (${resp.status}): ${text || resp.statusText}`);
+    }
+
+    const contentType = resp.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const json = (await resp.json()) as unknown;
+      blobNames.push(normalizeBlobNameFromResponse(json, defaultBlobName));
+    } else {
+      const text = await resp.text().catch(() => "");
+      blobNames.push(normalizeBlobNameFromResponse(text, defaultBlobName));
+    }
+  }
+
+  return blobNames;
+}
