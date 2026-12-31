@@ -161,7 +161,10 @@ export function createCollectionItemRef(
 }
 
 export function getEnvBApiBaseUrl(): string {
-  const raw = (import.meta.env.VITE_ENV_B_API_BASE_URL as string | undefined) ?? "";
+  const raw =
+    (import.meta.env.VITE_ENV_B_API_BASE_URL as string | undefined) ??
+    appConfig.apiBaseUrl ??
+    "";
   return raw.trim().replace(/\/+$/, "");
 }
 

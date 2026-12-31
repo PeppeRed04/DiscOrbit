@@ -1370,22 +1370,30 @@ def upload_cover_blob(req: func.HttpRequest) -> func.HttpResponse:
                 mimetype="application/json",
             )
 
+        from azure.storage.blob import BlobServiceClient, ContentSettings
+
         conn_str = (
             os.getenv("BLOB_CONNECTION_STRING")
             or os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
             or os.environ.get("AzureWebJobsStorage")
             or ""
         ).strip()
-        if not conn_str:
+
+        storage_account = (os.getenv("STORAGE_ACCOUNT_NAME") or STORAGE_ACCOUNT_NAME or "").strip()
+        if storage_account:
+            service_client = BlobServiceClient(
+                account_url=f"https://{storage_account}.blob.core.windows.net",
+                credential=DefaultAzureCredential(),
+            )
+        elif conn_str:
+            service_client = BlobServiceClient.from_connection_string(conn_str)
+        else:
             return func.HttpResponse(
-                json.dumps({"error": "Storage connection string not configured"}),
+                json.dumps({"error": "Storage credentials not configured"}),
                 status_code=500,
                 mimetype="application/json",
             )
 
-        from azure.storage.blob import BlobServiceClient, ContentSettings
-
-        service_client = BlobServiceClient.from_connection_string(conn_str)
         container_client = service_client.get_container_client(container_name)
         try:
             container_client.create_container()
