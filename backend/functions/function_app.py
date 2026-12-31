@@ -1143,6 +1143,113 @@ def _build_album_summary_fallback(artist: str, title: str, raw_text: str, tracks
 
     return " ".join(parts).strip()
 
+_COMPARE_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_COMPARE_TTL_SEC = 86400
+
+
+def _compare_cache_key(target: Dict[str, Any]) -> str:
+    artist = str(target.get("artist") or "").strip().lower()
+    title = str(target.get("title") or "").strip().lower()
+    barcode = str(target.get("barcode") or "").strip().lower()
+    year = str(target.get("year") or "").strip().lower()
+    return f"{artist}|{title}|{barcode or year}"
+
+
+def _build_compare_fallback(target: Dict[str, Any], candidates: List[Dict[str, Any]]) -> Dict[str, Any]:
+    artist = str(target.get("artist") or "Artista sconosciuto").strip()
+    title = str(target.get("title") or "Titolo sconosciuto").strip()
+    year = target.get("year") or "n/d"
+    label = target.get("label") or "n/d"
+    n_cand = len(candidates)
+    cand_hint = (
+        f" Sono state fornite {n_cand} varianti di riferimento da confrontare con la scheda."
+        if n_cand
+        else " Nessuna variante aggiuntiva indicata: verifica catalogo, matrice e paese di stampa."
+    )
+    summary = (
+        f"Scheda di riferimento: {artist} - {title} (anno: {year}, etichetta: {label})."
+        f"{cand_hint} Sintesi in modalità fallback rapido (nessuna stampa inventata)."
+    )
+    return {
+        "summary": summary,
+        "editions": candidates[:8],
+        "source": "fallback",
+    }
+
+
+@app.route(route="env-b/editions-compare", methods=["POST"])
+def env_b_editions_compare(req: func.HttpRequest) -> func.HttpResponse:
+    try:
+        body = req.get_json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    target = body.get("target") if isinstance(body.get("target"), dict) else {}
+    raw_candidates = body.get("candidates")
+    candidates = [c for c in raw_candidates if isinstance(c, dict)][:12] if isinstance(raw_candidates, list) else []
+
+    if not (str(target.get("artist") or "").strip() or str(target.get("title") or "").strip()):
+        return _json_resp({"error": "Specificare almeno artist o title in target."}, 400)
+
+    cache_key = _compare_cache_key(target)
+    now = time.time()
+    cached = _COMPARE_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _COMPARE_TTL_SEC:
+        payload = dict(cached[1])
+        payload["cached"] = True
+        return _json_resp(payload, 200)
+
+    endpoint = (os.environ.get("AZURE_OPENAI_ENDPOINT") or "").strip().rstrip("/")
+    deployment = (os.environ.get("AZURE_OPENAI_DEPLOYMENT") or "gpt-4-1-mini").strip()
+    api_version = (os.environ.get("AZURE_OPENAI_API_VERSION") or "2024-12-01-preview").strip()
+
+    if not endpoint:
+        result = _build_compare_fallback(target, candidates)
+        _COMPARE_CACHE[cache_key] = (now, result)
+        return _json_resp(result, 200)
+
+    try:
+        credential = DefaultAzureCredential()
+        token = credential.get_token("https://cognitiveservices.azure.com/.default").token
+        url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={api_version}"
+        system_prompt = (
+            "Sei un esperto discografico. Rispondi in italiano in 2-4 frasi concise. "
+            "Indica quale edizione sembra corrispondere alla scheda, quali varianti sono note e la differenza principale. "
+            "Non inventare stampe o codici non verificabili; se mancano dati, dillo chiaramente."
+        )
+        user_content = json.dumps({"target": target, "candidates": candidates}, ensure_ascii=False)
+        payload = {
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            "temperature": 0.2,
+            "max_tokens": 220,
+        }
+        resp = requests.post(
+            url,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json=payload,
+            timeout=3.5,
+        )
+        resp.raise_for_status()
+        summary = (resp.json().get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+        if not summary:
+            result = _build_compare_fallback(target, candidates)
+        else:
+            result = {
+                "summary": summary,
+                "editions": candidates[:8],
+                "source": "gpt+catalog",
+            }
+    except Exception:
+        result = _build_compare_fallback(target, candidates)
+
+    _COMPARE_CACHE[cache_key] = (now, result)
+    return _json_resp(result, 200)
+
+
 @app.route(route="env-b/extract-translate", methods=["POST"])
 def env_b_extract_translate(req: func.HttpRequest) -> func.HttpResponse:
     try:

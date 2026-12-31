@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { RagEditionsPanel, type RagTargetAlbum } from "./components/RagEditionsPanel";
 import { appConfig } from "./config/env";
 import {
   extractTranslateEnvB,
@@ -372,6 +373,7 @@ export default function App() {
   const [collectionUserId, setCollectionUserId] = useState<string>("Ospite"); void setCollectionUserId;
   const [collectionItems, setCollectionItems] = useState<CollectionEntry[]>([]);
   const [collectionFilter, setCollectionFilter] = useState<"all" | "collection" | "wishlist">("all"); void collectionFilter; void setCollectionFilter;
+  const [ragTarget, setRagTarget] = useState<RagTargetAlbum | null>(null);
   const [sameAlbumOnly] = useState(false); void sameAlbumOnly;
   const [hideEqualDiffs] = useState(false); void hideEqualDiffs;
   const [quickAddFeedback, setQuickAddFeedback] = useState<Record<string, "idle" | "saving" | "saved">>({});
@@ -1139,7 +1141,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
                         onClick={(e) => { e.stopPropagation(); void selectCandidateAndSearch(cand); }}
                       >
                         Apri scheda album
-                      </button> {(() => { const inCol = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "collection"))); const inWish = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "wishlist"))); const kCol = `${cand.id || cand.title || "album"}:collection`; const kWish = `${cand.id || cand.title || "album"}:wishlist`; const stCol = quickAddFeedback[kCol] || "idle"; const stWish = quickAddFeedback[kWish] || "idle"; return (<span style={{ display: "inline-flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}><button type="button" disabled={inCol || stCol === "saving"} aria-pressed={inCol || stCol === "saved"} onClick={(e) => { e.stopPropagation(); if (!inCol) void handleQuickAddCandidate(cand, "collection"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inCol || stCol === "saved") ? "2px solid #4ade80" : "1px solid rgba(74,222,128,0.65)", background: (inCol || stCol === "saved") ? "#166534" : "rgba(21,128,61,0.35)", color: "#f0fdf4" }}>{inCol ? "Già in raccolta" : stCol === "saving" ? "Salvataggio..." : stCol === "saved" ? "In raccolta ✓" : "Aggiungi a raccolta"}</button><button type="button" disabled={inWish || stWish === "saving"} aria-pressed={inWish || stWish === "saved"} onClick={(e) => { e.stopPropagation(); if (!inWish) void handleQuickAddCandidate(cand, "wishlist"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inWish || stWish === "saved") ? "2px solid #fbbf24" : "1px solid rgba(251,191,36,0.65)", background: (inWish || stWish === "saved") ? "#92400e" : "rgba(180,83,9,0.35)", color: "#fffbeb" }}>{inWish ? "Già in wishlist" : stWish === "saving" ? "Salvataggio..." : stWish === "saved" ? "In wishlist ✓" : "Aggiungi a wishlist"}</button></span>); })()}
+                      </button> {(() => { const inCol = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "collection"))); const inWish = Boolean(findDuplicateEntry({ title: cand.title, artist: cand.artist, barcode: cand.barcode, id: cand.id }, collectionItems.filter((it) => it.listType === "wishlist"))); const kCol = `${cand.id || cand.title || "album"}:collection`; const kWish = `${cand.id || cand.title || "album"}:wishlist`; const stCol = quickAddFeedback[kCol] || "idle"; const stWish = quickAddFeedback[kWish] || "idle"; return (<span style={{ display: "inline-flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}><button type="button" disabled={inCol || stCol === "saving"} aria-pressed={inCol || stCol === "saved"} onClick={(e) => { e.stopPropagation(); if (!inCol) void handleQuickAddCandidate(cand, "collection"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inCol || stCol === "saved") ? "2px solid #4ade80" : "1px solid rgba(74,222,128,0.65)", background: (inCol || stCol === "saved") ? "#166534" : "rgba(21,128,61,0.35)", color: "#f0fdf4" }}>{inCol ? "Già in raccolta" : stCol === "saving" ? "Salvataggio..." : stCol === "saved" ? "In raccolta ✓" : "Aggiungi a raccolta"}</button><button type="button" disabled={inWish || stWish === "saving"} aria-pressed={inWish || stWish === "saved"} onClick={(e) => { e.stopPropagation(); if (!inWish) void handleQuickAddCandidate(cand, "wishlist"); }} style={{ padding: "0.52rem 0.85rem", borderRadius: "10px", fontWeight: 600,  border: (inWish || stWish === "saved") ? "2px solid #fbbf24" : "1px solid rgba(251,191,36,0.65)", background: (inWish || stWish === "saved") ? "#92400e" : "rgba(180,83,9,0.35)", color: "#fffbeb" }}>{inWish ? "Già in wishlist" : stWish === "saving" ? "Salvataggio..." : stWish === "saved" ? "In wishlist ✓" : "Aggiungi a wishlist"}</button><button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setRagTarget({ id: cand.id, title: cand.title, artist: cand.artist, year: cand.year, barcode: cand.barcode }); }}>Confronta edizioni</button></span>); })()}
                     </div>
                   </div>
                 </li>
@@ -1243,6 +1245,7 @@ const handleExtract = async (mode: "translate" | "summary") => {
       <button type="button" className="btn-secondary" disabled={blockWishlist} aria-disabled={blockWishlist} onClick={(e) => { e.stopPropagation(); if (!blockWishlist) handleQuickAddAlbum(item, "wishlist"); }}>
         {inWishlist ? "Già in wishlist" : "Aggiungi a wishlist"}
       </button>
+      <button type="button" className="btn-secondary" onClick={(e) => { e.stopPropagation(); setRagTarget({ id: item.id, title: item.title, artist: item.artist, year: item.year, barcode: item.barcode }); }}>Confronta edizioni</button>
     </>
   );
 })()}
@@ -1607,6 +1610,12 @@ const handleExtract = async (mode: "translate" | "summary") => {
           </section>
         )}
       </main>
-    </div>
+    
+      <RagEditionsPanel
+        endpointUrl="https://apim-discorbit-a.azure-api.net/api/env-b/rag-query"
+        target={ragTarget}
+        onClose={() => setRagTarget(null)}
+      />
+</div>
   );
 }
